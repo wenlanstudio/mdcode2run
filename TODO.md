@@ -37,8 +37,8 @@ DESIGN.md 是设计权威——本文件记录"做到哪了"与"下一步"，不
 - [x] **CI**：`.github/workflows/ci.yml` 已接（node20 × ubuntu/windows，2026-11-03 起
       全绿；`fences`/`session-run` 等纯逻辑套件 CI 直跑，真实 JDK/anaconda 段自动门控跳过）
 - [ ] **发布方式**：`mdcode2run` 名字 npm 未占用（2026-10-25 核过）——GitHub tag 起步，
-      需要时再发 npm；生态内消费方：wenlan-studio（编辑态，方向已定）
-- [ ] **宿主集成**（DESIGN 第 7 步，方向已定 wenlan-studio 编辑态先行，2026-11-03）：
+      需要时再发 npm；生态内消费方：wenlan（编辑态，方向已定）
+- [ ] **宿主集成**（DESIGN 第 7 步，方向已定 wenlan 编辑态先行，2026-11-03）：
       main 进程 execService（单例引擎 + IPC 流式）→ muya fence ▶ 角标 + cell 状态面板
       （▶/序号/stale 角标）→ 放映态桥另议。md2slides 零改动；引擎经 `file:` 依赖进消费方
 
