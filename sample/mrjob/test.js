@@ -1,16 +1,20 @@
 "use strict"
 /**
- * mrjob 测试——标本全链路（解析 / 织入 / 行号映射 / 校验清单），纯逻辑段无条件跑；
+ * mrjob 测试——M1 行为回归（标本全链路：解析 / 织入 / 行号映射 / 校验清单 / 真跑）。
+ * 引擎已收进 lib/mr/（M1 搬迁），本文件原地保留作回归语料；纯逻辑段无条件跑，
  * javac / hadoop 提交按真实环境门控（沿引擎惯例：默认路径 + 环境变量覆盖）。
  * `node test.js`        MDX_MRRUN=1 时附带真实提交（本地 hadoop，约半分钟）
+ *
+ * 与原型的两处有意偏差（搬迁裁决，见 docs/MR-EXECUTOR.md §9）：
+ *   fm 词汇校验归 spec.js——「未知 mr-job 键」改断言 spec 的「未知 job 键」文案；
+ *   管线返回 RunReport——step 名换成 stage 名，产物在 artifacts 下。
  */
 const assert = require("assert")
 const fs = require("fs")
 const os = require("os")
 const path = require("path")
-const { parseDoc } = require("./parse")
-const { weave, remap } = require("./weave")
-const { runJob } = require("./run")
+const { parseDoc, jobSpecOf, weaveBody, remap, runDoc } = require("../../lib/mr")
+const { specFromFrontMatter } = require("../../lib/mr/spec")
 
 const failures = []
 const test = (name, fn) => Promise.resolve()
@@ -47,6 +51,13 @@ const GOOD_FM = `  name: Foo
   input: data/x.txt
   output: out/x`
 
+/** 直调织入的便捷层：原型签名 (fm, blocks) → spec 路径（specFromFrontMatter + weaveBody）。 */
+const weaveOf = (fm, stageBlocks = []) => {
+  const spec = specFromFrontMatter(fm)
+  if (!spec.ok) return { ok: false, problems: spec.problems }
+  return weaveBody({ ...spec.spec, sources: stageBlocks.map(b => ({ role: b.stage, code: b.code })) })
+}
+
 const main = async () => {
   console.log("== 解析 ==")
 
@@ -67,15 +78,16 @@ const main = async () => {
   await test("parse：未知标注与角色冲突不静默", () => {
     const { blocks } = parseDoc("```java map reduce\nx\n```\n")
     assert.ok(blocks[0].problems.join(" ").includes("冲突"))
-    const { problems } = parseDoc("---\nmr-job:\n  nam: X\n---\n")
-    assert.ok(problems.join(" ").includes("未知 mr-job 键"))
+    const job = jobSpecOf(parseDoc("---\nmr-job:\n  nam: X\n---\n"))
+    assert.ok(job.problems.join(" ").includes("未知 job 键"), job.problems.join("；"))
   })
 
   console.log("== 织入 ==")
 
   await test("weave：标本 → 三文件，骨架来自 front-matter", () => {
-    const { fm, blocks } = parseDoc(SPECIMEN)
-    const w = weave(fm, blocks)
+    const job = jobSpecOf(parseDoc(SPECIMEN))
+    assert.ok(job.ok, job.problems.join("；") + job.blockProblems.join("；"))
+    const w = weaveBody(job.spec)
     assert.deepStrictEqual(w.problems, [])
     assert.deepStrictEqual(Object.keys(w.files),
       ["WordCountMapper.java", "WordCountReducer.java", "WordCountMain.java"])
@@ -92,8 +104,8 @@ const main = async () => {
   })
 
   await test("weave：行号映射能指回片段", () => {
-    const { fm, blocks } = parseDoc(SPECIMEN)
-    const w = weave(fm, blocks)
+    const job = jobSpecOf(parseDoc(SPECIMEN))
+    const w = weaveBody(job.spec)
     const code = w.files["WordCountMapper.java"].code.split("\n")
     const at = code.findIndex(l => l.includes("context.write(new Text(word), one);"))
     const slot = w.files["WordCountMapper.java"].lineMap[at]
@@ -102,12 +114,12 @@ const main = async () => {
     // 映射的自洽：织入行数 = 映射条数；片段每一行都有来源
     assert.strictEqual(code.length, w.files["WordCountMapper.java"].lineMap.length)
     const fragAt = w.files["WordCountMapper.java"].lineMap.filter(s => s.src === "map").length
-    assert.strictEqual(fragAt, blocks.find(b => b.stage === "map").code.split("\n").length)
+    assert.strictEqual(fragAt, parseDoc(SPECIMEN).blocks.find(b => b.stage === "map").code.split("\n").length)
   })
 
   await test("remap：javac 诊断回映成片段行号", () => {
-    const { fm, blocks } = parseDoc(SPECIMEN)
-    const w = weave(fm, blocks)
+    const job = jobSpecOf(parseDoc(SPECIMEN))
+    const w = weaveBody(job.spec)
     const code = w.files["WordCountMapper.java"].code.split("\n")
     const at = code.findIndex(l => l.includes("split(\" \")"))
     const expectLine = w.files["WordCountMapper.java"].lineMap[at].line
@@ -122,13 +134,13 @@ const main = async () => {
   })
 
   await test("校验清单：必需片段 / 类型形状 / combine 冲突", () => {
-    const noReduce = weave({ name: "Foo", types: { in: "A, B", "map-out": "C, D", out: "E, F" }, input: "i", output: "o" },
+    const noReduce = weaveOf({ name: "Foo", types: { in: "A, B", "map-out": "C, D", out: "E, F" }, input: "i", output: "o" },
       [{ role: "stage", stage: "map", code: "x;", line: 0, problems: [] }])
     assert.ok(noReduce.problems.join(" ").includes("缺 reduce 片段"))
-    const badTypes = weave({ name: "Foo", types: { in: "A", "map-out": "C, D", out: "E, F" }, input: "i", output: "o" },
+    const badTypes = weaveOf({ name: "Foo", types: { in: "A", "map-out": "C, D", out: "E, F" }, input: "i", output: "o" },
       [{ role: "stage", stage: "map", code: "x;", line: 0, problems: [] }, { role: "stage", stage: "reduce", code: "y;", line: 3, problems: [] }])
     assert.ok(badTypes.problems.join(" ").includes("types.in"))
-    const both = weave({ name: "Foo", types: { in: "A, B", "map-out": "C, D", out: "E, F" }, combine: "reduce", input: "i", output: "o" },
+    const both = weaveOf({ name: "Foo", types: { in: "A, B", "map-out": "C, D", out: "E, F" }, combine: "reduce", input: "i", output: "o" },
       [{ role: "stage", stage: "map", code: "x;", line: 0, problems: [] },
        { role: "stage", stage: "reduce", code: "y;", line: 3, problems: [] },
        { role: "stage", stage: "combine", code: "z;", line: 6, problems: [] }])
@@ -163,8 +175,9 @@ context.write(key, new IntWritable(1));
 return (key.hashCode() & Integer.MAX_VALUE) % numPartitions;
 \`\`\`
 `
-    const { fm, blocks } = parseDoc(md)
-    const w = weave(fm, blocks)
+    const job = jobSpecOf(parseDoc(md))
+    assert.ok(job.ok, job.problems.join("；") + job.blockProblems.join("；"))
+    const w = weaveBody(job.spec)
     assert.deepStrictEqual(w.problems, [])
     assert.ok("FooCombiner.java" in w.files && "FooPartitioner.java" in w.files)
     assert.ok(w.files["FooPartitioner.java"].code.includes("public int getPartition(Text key, IntWritable value, int numPartitions)"))
@@ -200,8 +213,9 @@ job.setMapperClass(FooMapper.class);
 job.waitForCompletion(true);
 \`\`\`
 `
-    const { fm, blocks } = parseDoc(md)
-    const w = weave(fm, blocks)
+    const job = jobSpecOf(parseDoc(md))
+    assert.ok(job.ok, job.problems.join("；") + job.blockProblems.join("；"))
+    const w = weaveBody(job.spec)
     assert.deepStrictEqual(w.problems, [])
     const main = w.files["FooMain.java"].code
     assert.ok(main.includes("Job job = Job.getInstance(conf);"), "片段行进 main 体")
@@ -218,7 +232,7 @@ job.waitForCompletion(true);
       { role: "stage", stage: "map", code: "new StringTokenizer(value.toString());", line: 0, problems: [] },
       { role: "stage", stage: "reduce", code: "context.write(key, new IntWritable(0));", line: 3, problems: [] },
     ]
-    const w = weave(fm, blocks)
+    const w = weaveOf(fm, blocks)
     assert.deepStrictEqual(w.problems, [])
     for (const f of Object.values(w.files)) assert.ok(f.code.includes("import java.util.StringTokenizer;"))
   })
@@ -234,12 +248,10 @@ job.waitForCompletion(true);
   await test("run --compile-only：物化 + 织入 + javac + jar", async () => {
     if (!jdk || !HAS_HADOOP) return console.log("    (跳过：无 JDK 或 hadoop 发行版)")
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrjob-"))
-    const doc = path.join(dir, "wordcount.md")
-    fs.writeFileSync(doc, SPECIMEN)
-    const r = await runJob(doc, { compileOnly: true, hadoopHome: HADOOP_DEFAULT })
-    assert.strictEqual(r.ok, true, JSON.stringify(r.problems))
+    const r = await runDoc(SPECIMEN, { docDir: dir, compileOnly: true, hadoopHome: HADOOP_DEFAULT })
+    assert.strictEqual(r.ok, true, JSON.stringify(r.diagnostics))
     assert.ok(fs.existsSync(path.join(dir, ".mdjob", "data", "bigdata.txt")), "file= 已物化")
-    assert.ok(fs.existsSync(r.jar), "jar 已产出")
+    assert.ok(fs.existsSync(r.artifacts.jar), "jar 已产出")
     assert.ok(fs.readFileSync(path.join(dir, ".mdjob", "src", "WordCountMapper.java"), "utf8").includes("WordCountMapper"))
   })
 
@@ -247,11 +259,9 @@ job.waitForCompletion(true);
     console.log("== 真实提交（MDX_MRRUN=1）==")
     await test("run：本地 hadoop 提交 wordcount，输出 a/3 b/2 c/1", async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrjob-run-"))
-      const doc = path.join(dir, "wordcount.md")
-      fs.writeFileSync(doc, SPECIMEN)
-      const r = await runJob(doc, { hadoopHome: HADOOP_DEFAULT, timeoutMs: 300000 })
-      assert.strictEqual(r.ok, true, `提交失败：${(r.stderr || "").slice(-1500)}`)
-      const part = fs.readFileSync(path.join(r.output, "part-r-00000"), "utf8")
+      const r = await runDoc(SPECIMEN, { docDir: dir, hadoopHome: HADOOP_DEFAULT, timeoutMs: 300000 })
+      assert.strictEqual(r.ok, true, `提交失败：${(r.job?.stderr || "").slice(-1500)}`)
+      const part = fs.readFileSync(path.join(r.artifacts.output, "part-r-00000"), "utf8")
       assert.ok(/a\t3/.test(part) && /b\t2/.test(part) && /c\t1/.test(part), part)
     })
   }

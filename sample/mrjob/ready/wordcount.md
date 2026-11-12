@@ -1,8 +1,5 @@
 ---
 title: 词频统计 WordCount（可直接运行）
-code-exec:
-  java:
-    JAVA_HOME: "D:/Program Files/Java/jdk-17.0.20.1"
 mr-job:
   name: WordCount
   types:
@@ -27,7 +24,7 @@ mr-job:
 
 ## 二、数据流
 
-```text
+```text demo
 (LongWritable, Text)  --map-->  (Text, IntWritable)  --shuffle-->  (Text, Iterable<IntWritable>)  --reduce-->  (Text, IntWritable)
  行偏移, 一行文本              单词, 计数 1                         同词的全部计数                   单词, 总次数
 ```
@@ -115,7 +112,7 @@ MapReduce 规定输出目录必须不存在，引擎会在提交前自动清除�
 
 核对关：行数 = 不同单词数；每行第二列是该词出现次数；次数总和 = 输入单词总数 9。
 
-```bash
+```bash demo
 cat out/wordcount/part-r-00000
 ```
 
@@ -123,13 +120,13 @@ cat out/wordcount/part-r-00000
 
 本机环境：JDK 1.8.0_471；客户端 jar 在 Hadoop 3.1.3；winutils 与 hadoop.dll 在 Hadoop 3.1.0。由于 `HADOOP_HOME` 指向只有 `bin` 的 3.1.0，执行器在那里找不到 `share/hadoop`，**必须显式把 3.1.3 告诉它**：
 
-```bash
+```bash demo
 MDX_HADOOP_HOME='D:\bigdata\hadoop\hadoop-3.1.3' node ../cli.js wordcount.md run
 ```
 
 Windows 下也可以直接双击同目录的 `run.cmd`。跑通后产物在 `ready/.mdjob/`：
 
-```text
+```text demo
 .mdjob/src/*.java                    织入生成的三个源文件
 .mdjob/classes/*.class              编译产物
 .mdjob/wc.jar                       作业 jar

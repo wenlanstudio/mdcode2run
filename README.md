@@ -165,13 +165,16 @@ lib/                   引擎实现（bin 与测试之外的全部源码都在�
   session-run.js       会话编排：物化 → 引导 → 过期链 → 运行/重放（语言无关）
   languages/           五个语言模块：认语言、查环境、给选项、路由 runner
   runners/             八个执行器：python(.session) / java(.session) / shell / query / hive(beeline) / job（纯 Node）
+  mr/                  MR 执行器（hadoop 族，docs/MR-EXECUTOR.md）：JobSpec/RunReport 契约 +
+                       collect/scaffolds/build/backend 管线；M0–M1 已落地，wordcount 真跑零变化
 bin/mdcode2run.js      CLI（list / run / replay，--json 走契约）
 test/                   测试套件（run-all.js 自动纳管）；测试标本在 test/fixtures/；真实 JDK / anaconda / mysql / Hive
                        按 MDX_* 门控，缺环境时对应段自动跳过
 sample/                可运行讲义样本（给老师参照）：python / java 基础各一份，
                        真跑验证过，复制改内容即成第一份讲义；见 sample/README.md
-sample/mrjob/          实验原型：mrjob 一文档一 MapReduce 作业（独立于主引擎，
-                       npm run test:mrjob，不在 run-all 批里）
+sample/mrjob/          MR 执行器标本（「一文档一 MapReduce 作业」体裁）：wordcount 标本 +
+                       薄壳 CLI（引擎已收进 lib/mr/，npm run test:mrjob 作行为回归，
+                       不在 run-all 批里）
 TODO.md                路线图与已知问题
 ```
 

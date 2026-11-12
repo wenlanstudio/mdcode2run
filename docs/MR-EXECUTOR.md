@@ -171,10 +171,13 @@ mdcode2run/
   ok, stage,                    // spec|collect|scaffold|validate|build|submit|assert
   diagnostics: [ { level, kind, message, file?, line?, studentLine? } ],
   asserts: [ { kind, passed, expected, actual } ],
-  job: { counters, durationMs, outputFiles, bytes },
+  job: { counters, durationMs, outputFiles, bytes, code, stdout, stderr },
   artifacts: { workdir, sources, jar, output }
 }
 ```
+
+`job` 的 `code/stdout/stderr` 是 local 后端的进程观测（cli 要用），M4 observe 收口时
+与 counters 一并规范化；`counters` 在 M1 恒为 `{}`。
 
 **只报事实，不算分**。`score` / `step.point` / 竞答公式全归教学层（TEACHING-SPEC §四）。
 任何阶段失败都返回 RunReport（用 `stage` 指明死在哪），不抛异常——与引擎「失败走契约」铁律一致。
@@ -262,7 +265,7 @@ md / 目录
 | 里程碑 | 内容 | 回归方式 |
 |---|---|---|
 | M0 | `spec.js` / `report.js` 契约定型，纯函数，零 Hadoop —— ✅ **2026-11-13**（`lib/mr/spec.js` + `lib/mr/report.js`；types 按档必填落地；mr-spec 13 项 + mr-report 5 项） | 单测 |
-| M1 | 搬迁：`sample/mrjob` 的 parse→`scaffolds/body.js`、weave→`skeleton.js`+`remap.js`、run 的编译/提交→`build.js`+`backend/local.js`+`env.js`+`workdir.js`；`cli.js` 转薄壳 | **用现有 `wordcount.md` 实跑，行为零变化** |
+| M1 | 搬迁：`sample/mrjob` 的 parse→`scaffolds/body.js`、weave→`skeleton.js`+`remap.js`、run 的编译/提交→`build.js`+`backend/local.js`+`env.js`+`workdir.js`；`cli.js` 转薄壳 | **✅ 2026-11-13**（lib/mr/{collect,scaffolds/{skeleton,body,remap},env,workdir,build,backend/local,index}.js；标本规范化（demo 标注 + code-exec 死配置清除）；test.js 11/11 含 MDX_MRRUN=1 真实提交 a/3 b/2 c/1 + run.cmd 冒烟 + 织入产物逐字节比对） |
 | M2 | 加 `method` / `class` / `project` 三档适配器 + 两个校验器 | 四档各一份单测 + 实跑 |
 | M3 | `backend/unit.js`（Context stub 直调） | 秒级单测，不依赖 winutils |
 | M4 | `asserts/*` + `RunReport` | 夹具级断言测试 |

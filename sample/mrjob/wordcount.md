@@ -1,9 +1,5 @@
 ---
 title: 词频统计 WordCount（可执行标本）
-code-exec:
-  java:
-    JAVA_HOME: "D:/Program Files/Java/jdk-17.0.20.1"
-    class-path: "D:/repo/hadoop-client-3.1.3/*"
 mr-job:
   name: WordCount
   types:
@@ -27,7 +23,7 @@ mr-job:
 
 # 数据流
 
-```text
+```text demo
 (LongWritable, Text)  --map-->  (Text, IntWritable)  --reduce-->  (Text, IntWritable)
      行偏移, 一行文本        单词, 计数 1            单词, 总次数
 ```
@@ -105,7 +101,7 @@ hadoop jar wc.jar WordCountMain data/bigdata.txt out/wordcount
 
 # 查看结果
 
-```bash
+```bash demo
 cat out/wordcount/part-r-00000
 ```
 

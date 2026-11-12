@@ -76,7 +76,8 @@ mdcode2run 是 Markdown 代码执行引擎：**块角色标注 + 章会话 + fil
   test/                  测试套件（run-all.js 自动纳管新文件）+ fixtures/ 测试标本
   sample/                可运行讲义样本（老师参照用）：python/java 基础，
                          真跑验证过；specimen 命名沿用
-  sample/mrjob/           实验原型：一文档一 MapReduce 作业（独立于主引擎，
+  sample/mrjob/           MR 执行器标本 + 薄壳 CLI：wordcount 标本（引擎已收进
+                         lib/mr/，docs/MR-EXECUTOR.md；test.js = M1 行为回归，
                          npm run test:mrjob，不在 run-all 批里）
 ```
 
