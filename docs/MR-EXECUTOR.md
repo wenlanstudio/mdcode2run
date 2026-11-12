@@ -271,8 +271,8 @@ md / 目录
 | M0 | `spec.js` / `report.js` 契约定型，纯函数，零 Hadoop —— ✅ **2026-11-13**（`lib/mr/spec.js` + `lib/mr/report.js`；types 按档必填落地；mr-spec 13 项 + mr-report 5 项） | 单测 |
 | M1 | 搬迁：`sample/mrjob` 的 parse→`scaffolds/body.js`、weave→`skeleton.js`+`remap.js`、run 的编译/提交→`build.js`+`backend/local.js`+`env.js`+`workdir.js`；`cli.js` 转薄壳 | **✅ 2026-11-13**（lib/mr/{collect,scaffolds/{skeleton,body,remap},env,workdir,build,backend/local,index}.js；标本规范化（demo 标注 + code-exec 死配置清除）；test.js 11/11 含 MDX_MRRUN=1 真实提交 a/3 b/2 c/1 + run.cmd 冒烟 + 织入产物逐字节比对） |
 | M2 | 加 `method` / `class` / `project` 三档适配器 + 两个校验器 | **✅ 2026-11-13**（`scaffolds/{method,class,project,index}.js` + `validate/{signature,class-shape,index}.js`；fm 顶层 scaffold/mode 直通、projectDir 目录外置、class 档 types 回读 + Driver 省类型行、project javac 诊断不经 remap；L2 签名陷阱/L3 类名契约/L4 主类探测全在 validate 阶段拦——先于 javac，无需 JDK 即可测）|
-| M3 | `backend/unit.js`（Context stub 直调） | 秒级单测，不依赖 winutils |
-| M4 | `asserts/*` + `RunReport` | 夹具级断言测试 |
+| M3 | `backend/unit.js`（Context stub 直调） | **✅ 2026-11-13**（MdUnitDriver 与学生类同批编译：Mapper/Reducer.Context stub 直调 map/reduce，内存排序分组 + combiner 本地预聚合，落 part-r-00000；java 直启无 jar 无原生层；stub 抽象方法全集按 javac 点名闭环——32 个方法含 deprecated 缓存族；限 body/method/class 档） |
+| M4 | `asserts/*` + `RunReport` | **✅ 2026-11-13**（`observe.js` counters 解析——展示名/枚举名/组名三级键；`asserts/index.js` 四 kind：match-output 走 golden（exact/sorted-lines）、counter 阈值、check-file present/absent、static-rule pattern 禁 API；失败记录照收 stage="assert"，只报事实不算分；fm 侧 asserts 走 kv 串列表、golden 走嵌套映射，`\n/\t` 转义解码） |
 | M5 | `languages/hadoop.js` + `runners/hadoop.js` + `runDocument` 门面，点亮 `run=hadoop` | 引擎现有测试全绿 + 文览联调 |
 | M6 | `backend/yarn.js` + 结果卡 / 投屏 | 真集群环境门控 |
 
