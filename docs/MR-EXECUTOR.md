@@ -50,6 +50,14 @@ preset 六层配置、以及 `kind:"job"` 的异步长作业契约。MapReduce �
 
 `lib/mr/` 是 hadoop 族的**内部子系统**，引擎其它部分不直接引用它。
 
+**框架族的边界（2026-11-13 裁决）**：本执行器是 **hadoop 族**的形状——scaffolds/validate/backend
+的词汇（Mapper 签名、`@Override`、LocalJobRunner）不可迁移。python 系框架（PySpark/PyFlink）
+**不走本执行器**：学生代码就是几行变换链，主引擎的 setup 档 + 会话 + `expect=@` 文件断言
+已经覆盖；需要新执行器的是 Scala Spark 这类自带构建链的族——届时**新增平行族** `lib/spark/`
+（复用 JobSpec/RunReport 骨架、runDocument 门面与断言哲学），不碰 `lib/mr/`。为此 M0 契约
+守三个口子：specVersion 可升、asserts kind 集合随版本扩展（当前未知 kind 仍报 problem，
+不静默）、stage 用通用命名（build/submit/assert，非 javac/beeline 之类工具名）。
+
 ---
 
 ## 3. 目录结构
@@ -134,6 +142,11 @@ mdcode2run/
 
 `spec.js` 负责把旧的 `mr-job:` front-matter 与 TEACHING-SPEC 的载荷围栏**归一成同一份 JobSpec**；
 未知键一律报 problem，不静默忽略（沿用 mrjob 的无歧义原则）。
+
+`types` 按 scaffold 定必填集：body/method **必填**——骨架生成的依据与签名校验的基准，学生
+片段里没有类型信息可推断；class 档类型已在学生代码里，可回读弱化为可选；project 档不收。
+`types.in` 默认 `LongWritable, Text`（TextInputFormat 标准位），教师真正要写的只有
+`map-out`/`out` 两个题目相关的槽位。它是黑板数据流图的机器可读版，一文档声明一次。
 
 ### 4.2 `WovenSources`（适配器的统一输出，也是唯一的接缝）
 
@@ -248,7 +261,7 @@ md / 目录
 
 | 里程碑 | 内容 | 回归方式 |
 |---|---|---|
-| M0 | `spec.js` / `report.js` 契约定型，纯函数，零 Hadoop | 单测 |
+| M0 | `spec.js` / `report.js` 契约定型，纯函数，零 Hadoop —— ✅ **2026-11-13**（`lib/mr/spec.js` + `lib/mr/report.js`；types 按档必填落地；mr-spec 13 项 + mr-report 5 项） | 单测 |
 | M1 | 搬迁：`sample/mrjob` 的 parse→`scaffolds/body.js`、weave→`skeleton.js`+`remap.js`、run 的编译/提交→`build.js`+`backend/local.js`+`env.js`+`workdir.js`；`cli.js` 转薄壳 | **用现有 `wordcount.md` 实跑，行为零变化** |
 | M2 | 加 `method` / `class` / `project` 三档适配器 + 两个校验器 | 四档各一份单测 + 实跑 |
 | M3 | `backend/unit.js`（Context stub 直调） | 秒级单测，不依赖 winutils |
