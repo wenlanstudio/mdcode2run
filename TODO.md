@@ -13,11 +13,6 @@ DESIGN.md 是设计权威——本文件记录"做到哪了"与"下一步"，不
 
 - [x] **历史插件快照已移除**（2026-11-03）：原 code-exec 插件快照（含编辑器宿主适配与
       第三方框架依赖）已从仓库与全部历史中删除，不再维护，也不提供安装/恢复指引。
-- [ ] **`expect=` 断言落地**（2026-11-12 设计定稿，DESIGN §5.1 / FENCE §4）：
-      fences.js 词汇表加 `expect=` + 冲突裁决（demo/file/job 互斥 → invalid；setup 允许，
-      失败中止会话建立）→ 执行后核对（stdout trim 包含；eval 回显天然覆盖）→ 文件断言
-      复用文件依赖边的副作用捕获。失败 `ok:false` + `expected/actual` 进结果契约。
-      query rows 比对、精确/正则语义 v1 不做（判分层按用途定基线）。
 
 ## 之后
 
@@ -49,6 +44,15 @@ DESIGN.md 是设计权威——本文件记录"做到哪了"与"下一步"，不
 
 ## 已完成
 
+- [x] **`expect=` 断言落地**（2026-11-12 定稿并实现，DESIGN §5.1 / FENCE §4）：
+      fences.js 词汇表 + 冲突裁决（demo/file/job 互斥 → invalid；setup 允许，断言失败
+      中止会话建立且签名不提交）；核对在 `lib/expect.js::checkExpect`——输出面 =
+      stdout 与 text 合并（eval 尾表达式回显落在 text），`@路径` 按章工作目录解析，
+      盘符冒号先于分隔判掉；落点三处 = setup 循环 / replay 循环（首败即停）/ 门面
+      单块 chokepoint。失败 `ok:false` + `expected/actual` 进结果契约，CLI --json 带
+      expect 字段。测试 `test/expect.test.js` 12 项 + fences/engine 增补，全套 15/15
+      绿 + CLI 冒烟（命中退出 0 / 不命中退出 1）。query rows 比对、精确/正则语义
+      v1 不做（判分层按用途定基线）。
 - [x] 2026-10-25 从旧版编辑器插件提取核心：引擎门面 + 语言模块去壳 + 核心层平移，
       9 套测试全绿（真实 JDK+hadoop 标本链路、anaconda 图捕获）+ wordcount 标本 CLI 走查
 - [x] 2026-10-25 修复 CLI 跑完不退出：常驻 JVM 的 stdio 管道撑住事件循环，

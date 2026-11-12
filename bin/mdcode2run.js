@@ -194,6 +194,7 @@ const main = async () => {
       rows: result.rows ?? null,
       imagesCount: (result.images ?? []).length,
       session: result.session ?? null,
+      expect: result.expect ?? null,
       durationMs: Date.now() - started,
     }, null, 2))
   } else {

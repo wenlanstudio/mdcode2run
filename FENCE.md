@@ -17,7 +17,7 @@ mdcode2run 怎么对待一个代码块，**全部由围栏开启行的 info-stri
 - **`lang` 在最前**：小写化后用于路由语言模块；空则视为不支持。
 - `lang` 之后是空格 / 制表符分隔的 token，分两类：
   - **旗标**（裸词）：`demo` / `setup` / `job`
-  - **键值**：`file=` / `expect=`（断言，§4；尚未接线，见 DESIGN §13）
+  - **键值**：`file=` / `expect=`（断言，§4）
 - 值可单双引号包住（路径含空格时必须加引号）：`file="my data.csv"`。
 - **未知 token 一律忽略**；但未知的 `key=value` 记入 `problems`（多半是拼错标注）。
 - 值大小写**原样保留**；键名与旗标小写化后识别。
@@ -115,18 +115,22 @@ hadoop jar wc.jar WordCount in out
 
 三种形态，一个键：
 
-- `expect=<串>`：块 stdout（trim、归一换行）**包含** `<串>`
+- `expect=<串>`：输出面（stdout 与 text 合并，trim、归一换行）**包含** `<串>`
 - `expect=@<相对路径>`：章工作目录内文件**存在且非空**
 - `expect=@<相对路径>:<串>`：文件存在且内容（UTF-8）**包含** `<串>`
 
+- 核对对象是输出面而非单独 stdout：eval 族尾表达式回显落在 `result.text`（python-session
+  即如此），只查 stdout 会让 `1 + 2 + 3` 挂 `expect=6` 必败。
 - 不改变 role；仅 `code` / `setup` 可挂，与 `demo`/`file=`/`job` 互斥（§6）。
-- 路径规则同 `file=`（相对、禁绝对、禁 `..`）——相对路径不含冒号，取第一个 `:` 分路径与串。
-- 检查时机 = 块执行后；产物文件靠运行时副作用捕获定位（同文件依赖边的快照）。
-- 失败 → `ok:false`，`expected/actual` 进结果契约；`setup` 挂它失败 → 会话建立中止。
+- 路径规则同 `file=`（相对、禁绝对、禁 `..`）——相对路径不含冒号，取第一个 `:` 分路径
+  与串；盘符冒号（`@D:/…`）先于分隔判掉。
+- 检查时机 = 块执行后；产物文件按章工作目录解析（`chapterWorkdir`，同文件依赖边）。
+- 失败 → `ok:false`，`expected/actual` 进结果契约；`setup` 挂它失败 → 会话建立中止
+  （且 setup 签名不提交，下次重试仍重跑引导）。
 - query 的 rows 结构化比对 v1 不做。
 - 值含空格须加引号（§1）；值为空或 `@` 路径非法 → 记 problem，块降级 `invalid`。
-- **状态：尚未接线（2026-11-12 定稿，DESIGN §5.1/§13）**——实现前写 `expect=` 会命中
-  「未知 key=」规则、块降级展示；本节先定语义。
+- 状态：**已接线（2026-11-12）**——解析 `fences.js`、核对 `lib/expect.js::checkExpect`、
+  落点三处（setup 循环 / replay 循环 / 门面单块 chokepoint）。
 
 ### ~~`session=<名>`~~ / ~~`dialect=<名>`~~ / ~~`workdir=<路径>`~~ —— 已移除
 
@@ -287,7 +291,6 @@ hdfs dfs -cat out/part-r-00000
 
 - 块正文里的 `[user@host ~]$` 提示符是 **shell 模块的 tunnel 路由判据**，不在
   info-string 里——写法见 `runners/shell.js::parsePromptTarget`。
-- `expect=` 断言**尚未接线**（DESIGN §5.1/§13）：实现前写它命中「未知 key=」、块降级展示。
 
 ## 附：解析函数清单（`fences.js`）
 

@@ -172,7 +172,7 @@ process.exit 之前落定**——`t()` 同步调用 async fn、末尾直接 `pro
   （文档级）> `createEngine` config（引擎层）。**秘密（密码 / ssh 档案）只放引擎层**
   ——前言层无权携带，这是讲义能进 git / 分享的前提。别在新代码里给前言层加秘密通道。
 - **块角色词汇表**（fence info-string）：`demo` / `setup` / `job` / `file=<路径>` /
-  `expect=<串>`（断言，未接线）。（`session=`/`dialect=`/`workdir=` 已删——写它们记
+  `expect=<串>`（断言）。（`session=`/`dialect=`/`workdir=` 已删——写它们记
   未知标注、块降级展示。）词汇解析在 fences.js；「解析了」不等于「被消费了」——
   接词汇时以 README 词汇表的状态列为准，别信记忆。
 - **执行原型**（不是按语言分类，是按形状）：eval（常驻解释器）/ exec（一次性）/

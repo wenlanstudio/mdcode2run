@@ -87,6 +87,15 @@ const main = async () => {
     assert.strictEqual(parsed.fm.codeExec.python.PYTHON_PATH, PYTHON)
   })
 
+  await test("parse：expect 标注进块视图；expect 与 file= 冲突 → invalid 不可执行", () => {
+    const md = "# 章\n```python expect=42\n1 + 2\n```\n```text file=a.txt expect=@a\nx\n```"
+    const parsed = engine.parse(md)
+    assert.strictEqual(parsed.blocks[0].expect, "42")
+    assert.strictEqual(parsed.blocks[0].runnable, true)
+    assert.strictEqual(parsed.blocks[1].role, "invalid")
+    assert.strictEqual(parsed.blocks[1].runnable, false)
+  })
+
   await test("locate（按行）：会话身份 = 文档路径 + 章行号 + 语言族", () => {
     const ctx = engine.locate(DOC, { line: lineOf("print(x + 2)") })
     assert.ok(ctx, "应定位到块")
@@ -181,6 +190,34 @@ const main = async () => {
       pyEngine.resetSession(ctx2)
       const r = await pyEngine.run(ctx2)
       assert.strictEqual(r.ok, false, "销毁会话后 y 应不存在")
+    })
+
+    await test("expect=：输出面命中 ok:true；不命中 ok:false + expect 结构", async () => {
+      const md = "# 章\n```python expect=42\n40 + 2\n```\n```python expect=999\n1 + 1\n```"
+      const lines = md.split("\n")
+      const hit = pyEngine.locate(md, { line: lines.findIndex(l => l.includes("40 + 2")) })
+      const r1 = await pyEngine.run(hit)
+      assert.strictEqual(r1.ok, true, r1.error)
+      const miss = pyEngine.locate(md, { line: lines.findIndex(l => l.includes("1 + 1")) })
+      const r2 = await pyEngine.run(miss)
+      assert.strictEqual(r2.ok, false)
+      assert.ok(r2.expect, "不命中应带 expect 结构")
+      assert.strictEqual(r2.expect.target, "stdout")
+      assert.strictEqual(r2.expect.expected, "999")
+      assert.ok(r2.expect.actual.includes("2"), r2.expect.actual)
+      assert.ok(r2.error.includes("断言未通过"), r2.error)
+    })
+
+    await test("expect=@路径：文件产物存在非空核对（会话 cwd 即章工作目录）", async () => {
+      const md = "# 章\n```python expect=@out.txt\nopen(\"out.txt\", \"w\").write(\"hello\")\n```"
+      const ctx = pyEngine.locate(md, { line: 2 })
+      const r = await pyEngine.run(ctx)
+      assert.strictEqual(r.ok, true, r.error)
+      const md2 = "# 章\n```python expect=@nope.txt\nx = 1\n```"
+      const ctx2 = pyEngine.locate(md2, { line: 2 })
+      const r2 = await pyEngine.run(ctx2)
+      assert.strictEqual(r2.ok, false)
+      assert.ok(r2.expect.actual.includes("不存在"), r2.expect.actual)
     })
   }
 

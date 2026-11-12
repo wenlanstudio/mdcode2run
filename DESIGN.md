@@ -144,13 +144,14 @@ doc front-matter preset: hadoop-mr
 执行块的核对条件，不改变 role。三种形态，一个键：
 
 ```
-expect=<串>                  stdout（trim、归一换行）包含 <串>
+expect=<串>                  输出面（stdout 与 text 合并，trim、归一换行）包含 <串>
 expect=@<相对路径>            章工作目录内文件存在且非空
 expect=@<相对路径>:<串>       文件存在且内容（UTF-8）包含 <串>
 ```
 
-- 路径规则复用 `file=` 校验（相对、禁绝对、禁 `..`）——相对路径永不含冒号，`@` 与 `:` 分隔无歧义。
-- 检查时机 = 块执行完毕后；产物文件靠 §8 的运行时副作用捕获定位，零新机制。
+- 核对对象是「输出面」而非单独 stdout：eval 族解释器的尾表达式回显落在 `result.text`（python-session 即如此）——只查 stdout 会让 `1 + 2 + 3` 挂 `expect=6` 必败。
+- 路径规则复用 `file=` 校验（相对、禁绝对、禁 `..`）——相对路径永不含冒号，`@` 与 `:` 分隔无歧义；盘符冒号（`@D:/…`）先于分隔判掉。
+- 检查时机 = 块执行完毕后；产物文件按 §8 的运行时副作用捕获定位（章工作目录），零新机制。
 - 语义统一「包含」，宽容优先（jshell 回显噪音无害）；query 的 rows 结构化比对 v1 不做，判分层按用途定基线。
 - `setup` 挂 `expect=` 失败 → 会话建立中止（引导校验不过，后续跑没有意义）。
 - 失败 → `ok:false` + `expected/actual` 进结果契约（§9），宿主渲染 ✓/✗；Replay Trace 首败即停语义不变。
@@ -274,7 +275,7 @@ events:  started {family,line} / chunk {stream,text} / done {ok,duration,error?}
 
 六门课加起来只用 setup / demo / job；file= 偶尔（数据文件）；session=/dialect=/workdir= 一门都没用上——实证它们是冗余维度，删除有据。
 
-> `expect=` 为 2026-11-12 新增（§5.1），上表是删除冗余维度时的实证快照；断言需求（判输出/判产物）六门课都明显，实证待实现后补。
+> `expect=` 为 2026-11-12 新增并实现（§5.1），上表是删除冗余维度时的实证快照；课程级断言实证随讲义接入补。
 
 **preset 菜单示例**（引擎侧维护，每门课配一次）：
 
@@ -326,8 +327,8 @@ tech 是 4 个 schema，course 是 6 个薄装订，engine 一份秘密。集群
 | 执行日志 + 序号 | 有 | **已实现（2026-11-04，`journal.js`）**：章作用域 ▶ 序列，`result.session.seq` + `engine.journalOf(chapterLine)` |
 | stale 传播 | 有（文件依赖 + 会话内顺序） | **已实现 v1（2026-11-04）**：顺序边（内容指纹）+ 文件边（章工作目录快照，源码提到即消费，保守多报） |
 | trace sidecar | 有 | **已实现（2026-11-04，`trace.js` + 门面 tracePath/traceOf/traceLoad/replayTrace）**；引擎级接线（自动加载/追加/重演循环）暂由真机冒烟覆盖，CI 自动化待补 |
-| `expect=` 断言 | 有（§5.1） | **未实现**——解析层 + 执行后核对 + 文件断言复用副作用捕获，全部待动工 |
+| `expect=` 断言 | 有（§5.1） | **已实现（2026-11-12，`lib/expect.js` + 解析/会话/门面三处落点）**；query rows 比对 v1 不做（判分层） |
 | marker `call=`/`name=` | 不做（已论证） | 无（一致） |
 | sessions.js 并发/回收缺陷 | 须修 | **已修（2026-11-03）** |
 
-重构顺序建议：~~先修 sessions.js 缺陷~~（✅ 2026-11-03）→ ~~删 session/dialect/workdir~~（✅ 2026-11-03）→ ~~加 preset 六层~~（✅ 2026-11-04，tech/course/doc/engine 四层 + 三护栏，chapter/block 留位）→ ~~执行日志/stale~~（✅ 2026-11-04，journal.js + 文件依赖边 v1）→ ~~trace sidecar~~（✅ 2026-11-04，trace.js + replayTrace）。目标态全部落地；剩余：`expect=` 断言（2026-11-12 定稿，§5.1）、chapter/block override、trace 引擎级 CI 覆盖。
+重构顺序建议：~~先修 sessions.js 缺陷~~（✅ 2026-11-03）→ ~~删 session/dialect/workdir~~（✅ 2026-11-03）→ ~~加 preset 六层~~（✅ 2026-11-04，tech/course/doc/engine 四层 + 三护栏，chapter/block 留位）→ ~~执行日志/stale~~（✅ 2026-11-04，journal.js + 文件依赖边 v1）→ ~~trace sidecar~~（✅ 2026-11-04，trace.js + replayTrace）。目标态全部落地；剩余：chapter/block override、trace 引擎级 CI 覆盖。

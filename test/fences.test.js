@@ -115,6 +115,46 @@ t("job 旗标不受未知标注影响：problems 记录但 job 语义不变", ()
   assert.ok(meta.problems.some(p => p.includes("未知标注")), JSON.stringify(meta.problems))
 })
 
+// ---------- expect= 断言标注 ----------
+t("expect= → role 仍 code，meta.expect 原样保留", () => {
+  const { meta } = parseFenceInfo("python expect=42")
+  assert.equal(meta.role, "code")
+  assert.equal(meta.expect, "42")
+  assert.deepEqual(meta.problems, [])
+})
+t("expect= 带引号值（含空格）", () => {
+  assert.equal(parseFenceInfo('bash expect="hello 2"').meta.expect, "hello 2")
+})
+t("expect=@路径 与 @路径:串 两形态；串里的冒号原样保留", () => {
+  assert.equal(parseFenceInfo("bash expect=@out/part-r-00000").meta.expect, "@out/part-r-00000")
+  const { meta } = parseFenceInfo('bash expect="@out/part-r-00000:hello 2"')
+  assert.equal(meta.expect, "@out/part-r-00000:hello 2")
+  assert.deepEqual(meta.problems, [])
+})
+t("expect= 与 demo / file / job 互斥 → invalid；与 setup 兼容（校验引导块本身）", () => {
+  for (const info of ["bash demo expect=1", "text file=a.txt expect=@a", "bash job expect=1"]) {
+    const { meta } = parseFenceInfo(info)
+    assert.equal(meta.role, "invalid", info)
+    assert.ok(meta.problems.some(p => p.includes("expect 与 demo/file/job 互斥")), `${info}: ${JSON.stringify(meta.problems)}`)
+  }
+  const { meta } = parseFenceInfo("python setup expect=ok")
+  assert.equal(meta.role, "setup")
+  assert.deepEqual(meta.problems, [])
+})
+t("expect= 值非法 → invalid：空值 / @绝对路径 / @.. 逃逸", () => {
+  for (const info of ["python expect=", "bash expect=@D:/x/a.txt", "bash expect=@../secrets"]) {
+    const { meta } = parseFenceInfo(info)
+    assert.equal(meta.role, "invalid", info)
+    assert.ok(meta.problems.length > 0, info)
+  }
+})
+t("expect= 键名大小写归一；重复标注保留首个", () => {
+  assert.equal(parseFenceInfo("python EXPECT=42").meta.expect, "42")
+  const dup = parseFenceInfo("python expect=1 expect=2")
+  assert.equal(dup.meta.expect, "1")
+  assert.ok(dup.meta.problems.some(p => p.includes("重复标注")))
+})
+
 // ---------- parseCodeExecFrontMatter ----------
 t("提取 code-exec 段（两层嵌套 + 引号值），其余 front-matter 不看", () => {
   const md = [

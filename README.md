@@ -79,7 +79,7 @@ info-string 的权威规则见 [`FENCE.md`](./FENCE.md)（语法、冲突矩阵�
 | `setup` | 引导块 | 会话建立时自动先跑，要求幂等 |
 | `file=<相对路径>` | 文件块 | 物化进章工作目录（跨语言文件总线），不可执行 |
 | `job` | 作业模式 | 异步启动 + 日志流 + 树杀终止；与 demo/setup/file 互斥 |
-| `expect=<串>` | 断言块 | 执行后核对：stdout 包含；`@路径` 文件存在非空；`@路径:串` 文件内容包含。与 demo/file/job 互斥（**未接线**，见 DESIGN §13） |
+| `expect=<串>` | 断言块 | 执行后核对：输出面（stdout 与 text 合并）包含；`@路径` 文件存在非空；`@路径:串` 文件内容包含。与 demo/file/job 互斥 |
 
 （`session=`/`dialect=`/`workdir=` 已按 DESIGN §12 删除——六门课零需求。
 写它们记 `未知标注` problem、块降级展示；SQL 方言用直标围栏 ` ```hive ` 等。）
