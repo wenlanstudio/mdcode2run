@@ -130,7 +130,9 @@ mdcode2run/
     name: "WordCount",
     types: { in: [...], "map-out": [...], out: [...] },
     combine: "reduce", input: "data/bigdata.txt", output: "out/wordcount",
-    jar: "wc.jar", imports: [], classpath: "", mainClass: ""   // mainClass 仅 project 档必填
+    jar: "wc.jar", imports: [], classpath: "",
+    mainClass: "",               // 仅 project 档；可省——validate 主类探测（§5 L4）
+    projectDir: ""               // 仅 project 档必填：学生工程目录（相对文档目录，目录外置）
   },
   sources:  [ { role: "map", code: "...", file?: "src/WordCountMapper.java" } ],
   fixtures: [ { path: "data/bigdata.txt", content: "..." } ],
@@ -141,7 +143,9 @@ mdcode2run/
 ```
 
 `spec.js` 负责把旧的 `mr-job:` front-matter 与 TEACHING-SPEC 的载荷围栏**归一成同一份 JobSpec**；
-未知键一律报 problem，不静默忽略（沿用 mrjob 的无歧义原则）。
+未知键一律报 problem，不静默忽略（沿用 mrjob 的无歧义原则）。fm 顶层的 `scaffold:` / `mode:`
+直通档位与后端（缺省 body/local——旧讲义零迁移）；`job.projectDir` 声明学生工程目录
+（project 档目录外置，2026-11-13 裁决：工程不进 md）。
 
 `types` 按 scaffold 定必填集：body/method **必填**——骨架生成的依据与签名校验的基准，学生
 片段里没有类型信息可推断；class 档类型已在学生代码里，可回读弱化为可选；project 档不收。
@@ -191,7 +195,7 @@ mdcode2run/
 | `body` | ` ```java map ` 等方法体语句 | `skeleton.js` 生成类壳 + 签名 + import + Driver，片段嵌入方法体 | 片段必需且唯一、`types` 形状、角色冲突 | 逐行完整 |
 | `method` | 完整 `protected void map(...)` | 生成类壳 + import + Driver，整段方法嵌入类体 | 方法名、形参类型与 `types` 一致、返回 `void`、**`@Override` 必须存在** | 方法级 |
 | `class` | 完整 `public class XxxMapper extends Mapper<...>` | 校验形状，可选补 import，生成 Driver | 类名 = `{name}Mapper` / `{name}Reducer`、`extends`、泛型四元组、禁 `package` | 文件级 |
-| `project` | 完整工程（含 Driver） | **零织入**：只收集文件、探测入口主类 | 主类存在、路径不逃逸、输入/输出由 argv 传入 | 无（原样） |
+| `project` | 完整工程（含 Driver），**目录外置**：`projectDir` 指文档旁目录，工程不进 md | **零织入**：collectProjectDir 收 .java，文件按相对路径原样落 src/ | 主类存在（探测或 `mainClass` 显式）、路径不逃逸、输入/输出由 argv 传入 | 无（javac 诊断即学生行号，不经 remap） |
 
 三个必须写进校验器的坑：
 
@@ -266,7 +270,7 @@ md / 目录
 |---|---|---|
 | M0 | `spec.js` / `report.js` 契约定型，纯函数，零 Hadoop —— ✅ **2026-11-13**（`lib/mr/spec.js` + `lib/mr/report.js`；types 按档必填落地；mr-spec 13 项 + mr-report 5 项） | 单测 |
 | M1 | 搬迁：`sample/mrjob` 的 parse→`scaffolds/body.js`、weave→`skeleton.js`+`remap.js`、run 的编译/提交→`build.js`+`backend/local.js`+`env.js`+`workdir.js`；`cli.js` 转薄壳 | **✅ 2026-11-13**（lib/mr/{collect,scaffolds/{skeleton,body,remap},env,workdir,build,backend/local,index}.js；标本规范化（demo 标注 + code-exec 死配置清除）；test.js 11/11 含 MDX_MRRUN=1 真实提交 a/3 b/2 c/1 + run.cmd 冒烟 + 织入产物逐字节比对） |
-| M2 | 加 `method` / `class` / `project` 三档适配器 + 两个校验器 | 四档各一份单测 + 实跑 |
+| M2 | 加 `method` / `class` / `project` 三档适配器 + 两个校验器 | **✅ 2026-11-13**（`scaffolds/{method,class,project,index}.js` + `validate/{signature,class-shape,index}.js`；fm 顶层 scaffold/mode 直通、projectDir 目录外置、class 档 types 回读 + Driver 省类型行、project javac 诊断不经 remap；L2 签名陷阱/L3 类名契约/L4 主类探测全在 validate 阶段拦——先于 javac，无需 JDK 即可测）|
 | M3 | `backend/unit.js`（Context stub 直调） | 秒级单测，不依赖 winutils |
 | M4 | `asserts/*` + `RunReport` | 夹具级断言测试 |
 | M5 | `languages/hadoop.js` + `runners/hadoop.js` + `runDocument` 门面，点亮 `run=hadoop` | 引擎现有测试全绿 + 文览联调 |

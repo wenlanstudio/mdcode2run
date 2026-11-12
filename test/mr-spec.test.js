@@ -86,23 +86,30 @@ t("types 按档必填：body 缺 out / method 缺 map-out → problem；class �
   assert.equal(klass.spec.job.types, null)
 })
 
-t("project 档：mainClass/input/output 必填；骨架词汇（name/types/combine/imports/classpath）出现即 problem；sources 须空", () => {
+t("project 档：projectDir 必填、mainClass 可省（探测）；骨架词汇（name/types/…）出现即 problem；sources 须空", () => {
   const bad = normalizeJobSpec({
     id: "p", scaffold: "project",
     job: { name: "W", types: { out: "Text" }, combine: "reduce", imports: ["x.Y"], classpath: "libs/*", input: "d.txt", output: "out/" },
     sources: [{ role: "map", code: "x" }],
   })
   assert.equal(bad.ok, false)
-  for (const word of ["mainClass", "job.name", "job.types", "job.combine", "job.imports", "job.classpath", "spec.sources 须为空"]) {
+  for (const word of ["job.types", "job.combine", "job.imports", "job.classpath", "spec.sources 须为空", "projectDir"]) {
     assert.ok(bad.problems.some(p => p.includes(word)), `${word}: ${JSON.stringify(bad.problems)}`)
   }
   const good = normalizeJobSpec({
     id: "p", scaffold: "project",
-    job: { mainClass: "com.x.Main", input: "d.txt", output: "out/" },
+    job: { projectDir: "student-src", input: "d.txt", output: "out/" },      // mainClass 省 → 探测
     fixtures: [{ path: "d.txt", content: "a b" }],
   })
   assert.ok(good.ok, JSON.stringify(good.problems))
   assert.equal(good.spec.job.jar, "job.jar")
+  assert.equal(good.spec.job.mainClass, undefined)
+  const declared = normalizeJobSpec({ id: "p", scaffold: "project", job: { projectDir: "s", mainClass: "com.x.Main", input: "d", output: "o" } })
+  assert.ok(declared.ok && declared.spec.job.mainClass === "com.x.Main")
+  const absDir = normalizeJobSpec({ id: "p", scaffold: "project", job: { projectDir: "D:/x/s", input: "d", output: "o" } })
+  assert.ok(!absDir.ok && absDir.problems.some(p => p.includes("相对路径")))
+  const stray = normalizeJobSpec({ ...BODY(), job: { ...BODY().job, projectDir: "s" } })
+  assert.ok(!stray.ok && stray.problems.some(p => p.includes("projectDir 仅 project 档")))
 })
 
 t("非 project 档写 mainClass → problem", () => {
@@ -192,6 +199,16 @@ t("specFromFrontMatter：老 wordcount fm 归一——id 派生、types 字符�
   assert.ok(explicit.ok && explicit.spec.id === "custom-id", JSON.stringify(explicit.problems))
   const noMapOut = specFromFrontMatter({ name: "W", types: { out: "T, I" }, input: "d", output: "o" })
   assert.ok(!noMapOut.ok && noMapOut.problems.some(p => p.includes("map-out")))
+})
+
+t("fm 顶层 scaffold/mode 直通档位与后端（M2）", () => {
+  const klass = specFromFrontMatter({ name: "W", scaffold: "class", mode: "local", types: { "map-out": "T, I", out: "T, I" }, input: "d", output: "o" })
+  assert.ok(klass.ok, JSON.stringify(klass.problems))
+  assert.equal(klass.spec.scaffold, "class")
+  assert.equal(klass.spec.mode, "local")
+  assert.equal(klass.spec.job.scaffold, undefined, "scaffold 不得漏进 job")
+  const badMode = specFromFrontMatter({ name: "W", scaffold: "body", mode: "cluster", types: { "map-out": "T, I", out: "T, I" }, input: "d", output: "o" })
+  assert.ok(!badMode.ok && badMode.problems.some(p => p.includes("mode")))
 })
 
 console.log(`通过 ${passed} 项${failures.length ? `，失败 ${failures.length} 项` : ""}`)
