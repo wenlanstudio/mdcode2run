@@ -29,6 +29,7 @@ mdcode2run 的设计规范。权威来源——README/TODO/FENCE 的设计叙事
 | info-string 标注串 | 围栏开启行 lang 后面的全部内容（"调度信息"） |
 | lang 语言标签 | 标注串首位，选执行器 |
 | marker 标注 | info-string 里 lang 之后的旗标与键值（不含 lang） |
+| expect 断言 | 执行块的核对条件，`expect=` 标注（§5.1）——不改变 role |
 | role 角色 | 由 marker 组合**推导**的调用形态：run/demo/setup/file（invalid 为错误态） |
 | family 语言族 | 执行后端：python/java/shell/mysql/hive |
 | prototype 执行原型 | 按形状分：eval/exec/query/job/tunnel（不按 lang 硬分） |
@@ -94,6 +95,7 @@ doc front-matter preset: hadoop-mr
 ```
 形式：    (无)=run | demo
 关系：    setup | file=path | job
+核对：    expect=<串> | expect=@<路径> | expect=@<路径>:<串>（§5.1）
 覆盖：    override:key=val（罕见，复用 §4 的覆盖语义）
 内部参数： （v1 空——见 §12）
 ```
@@ -107,6 +109,7 @@ doc front-matter preset: hadoop-mr
 | `demo` | demo | 仅展示，不执行 |
 | `file=path` | file | 物化进章工作目录，不执行 |
 | `job`（叠 run） | run + job 模式 | 异步：句柄 + 日志流 + 可终止 |
+| `expect=` | role 不变 | 执行后核对（仅 code/setup 可挂） |
 | `override:` | role 不变 | 仅覆盖环境参数 |
 
 **冲突矩阵**（marker 组合的裁决）：
@@ -116,6 +119,8 @@ doc front-matter preset: hadoop-mr
 | `demo` + `setup` | invalid | 示意块不跑、引导块要跑，互斥 |
 | `file=` + 任意执行旗标 | invalid | 文件块不执行 |
 | `job` + `demo`/`setup`/`file` | invalid | job 是 run 的模式修饰 |
+| `expect=` + `demo`/`file=`/`job` | invalid | 不执行或异步的块没有可同步核对的对象 |
+| `expect=` + `setup` | role 不变（仍 setup） | 校验引导块本身 |
 | `override:` + 任意 | role 不变 | 仅调参 |
 
 `invalid` 是错误态，不进用户词汇；problems 非空的块仅展示，不执行/不物化/不进重放——拼错标注宁可静默降级，不让讲义在讲台上炸。
@@ -131,6 +136,26 @@ doc front-matter preset: hadoop-mr
 | query | lang=sql/hive/hql… → rows；具体 DB 由 course/preset 定 |
 
 输出类型（表/图/文本）由 runner 自动捕获，不加 `output=` 参数。
+
+**粒度不是轴**：块是片段还是完整程序，由写法表达——裸块 = 会话语义（正文=语句序列），`file=` + bash 编排 = 程序语义；执行通道由原型路由。L0–L4 之类的内容形态标注不需要（§12）。粒度只在判分层以契约形态出现（MR 执行器的 scaffold 轴，`docs/MR-EXECUTOR.md`），不进讲义围栏。
+
+## 5.1 断言（expect=）
+
+执行块的核对条件，不改变 role。三种形态，一个键：
+
+```
+expect=<串>                  stdout（trim、归一换行）包含 <串>
+expect=@<相对路径>            章工作目录内文件存在且非空
+expect=@<相对路径>:<串>       文件存在且内容（UTF-8）包含 <串>
+```
+
+- 路径规则复用 `file=` 校验（相对、禁绝对、禁 `..`）——相对路径永不含冒号，`@` 与 `:` 分隔无歧义。
+- 检查时机 = 块执行完毕后；产物文件靠 §8 的运行时副作用捕获定位，零新机制。
+- 语义统一「包含」，宽容优先（jshell 回显噪音无害）；query 的 rows 结构化比对 v1 不做，判分层按用途定基线。
+- `setup` 挂 `expect=` 失败 → 会话建立中止（引导校验不过，后续跑没有意义）。
+- 失败 → `ok:false` + `expected/actual` 进结果契约（§9），宿主渲染 ✓/✗；Replay Trace 首败即停语义不变。
+- MR 文本产物也可走 cat 回读：`hdfs dfs -cat` 块挂 `expect=<串>`，断言落在学生可见的块上，且该块在过期链上（产物变即 stale）。`@path` 留给二进制产物与不想多写一块的场景。
+- 判分场景的重型断言（counter / golden 文件比对）归 MR 执行器的 `JobSpec.asserts`（`docs/MR-EXECUTOR.md`）；`expect=` 只做讲义内轻量核对，两者不重叠。
 
 ## 6. 执行模型
 
@@ -212,8 +237,10 @@ JSONL 格式：首行头 `{v:1, doc}`，之后每行一条 `{ch, n, family, line
 **引擎无头**：document/window 零引用。结果契约是唯一墙：
 
 ```
-run(ctx) → { ok, kind, stdout, text, error, rows?, images?, session?, job? }
+run(ctx) → { ok, kind, stdout, text, error, rows?, images?, session?, job?, expect? }
 events:  started {family,line} / chunk {stream,text} / done {ok,duration,error?}
+
+断言失败：`ok:false` 且 `expect:{target, expected, actual}`（target = stdout | @path）——宿主据此渲染 ✓/✗ 与差异。
 ```
 
 引擎额外输出（供宿主渲染，非契约）：
@@ -247,6 +274,8 @@ events:  started {family,line} / chunk {stream,text} / done {ok,duration,error?}
 
 六门课加起来只用 setup / demo / job；file= 偶尔（数据文件）；session=/dialect=/workdir= 一门都没用上——实证它们是冗余维度，删除有据。
 
+> `expect=` 为 2026-11-12 新增（§5.1），上表是删除冗余维度时的实证快照；断言需求（判输出/判产物）六门课都明显，实证待实现后补。
+
 **preset 菜单示例**（引擎侧维护，每门课配一次）：
 
 ```
@@ -272,6 +301,7 @@ tech 是 4 个 schema，course 是 6 个薄装订，engine 一份秘密。集群
 | 不做 | 理由 |
 |---|---|
 | 反应式 DAG（marimo） | 跨语言静态分析无解（§6 决定性） |
+| 粒度轴（L0–L4 内容形态标注） | 片段/程序由写法表达（裸块 vs `file=`），通道由原型路由（§5）——再加轴是同一件事两张身份证 |
 | `:var` 值注入（org-babel） | 跨语言靠文件总线、同语言靠 session 共享，:var 冗余 |
 | `:cache`（org-babel） | 比所需重；展示型 stale 不用 hash 比对 |
 | `call=`/`name=` marker | 空围栏在正文里丑；重跑靠执行日志（§7） |
@@ -296,7 +326,8 @@ tech 是 4 个 schema，course 是 6 个薄装订，engine 一份秘密。集群
 | 执行日志 + 序号 | 有 | **已实现（2026-11-04，`journal.js`）**：章作用域 ▶ 序列，`result.session.seq` + `engine.journalOf(chapterLine)` |
 | stale 传播 | 有（文件依赖 + 会话内顺序） | **已实现 v1（2026-11-04）**：顺序边（内容指纹）+ 文件边（章工作目录快照，源码提到即消费，保守多报） |
 | trace sidecar | 有 | **已实现（2026-11-04，`trace.js` + 门面 tracePath/traceOf/traceLoad/replayTrace）**；引擎级接线（自动加载/追加/重演循环）暂由真机冒烟覆盖，CI 自动化待补 |
+| `expect=` 断言 | 有（§5.1） | **未实现**——解析层 + 执行后核对 + 文件断言复用副作用捕获，全部待动工 |
 | marker `call=`/`name=` | 不做（已论证） | 无（一致） |
 | sessions.js 并发/回收缺陷 | 须修 | **已修（2026-11-03）** |
 
-重构顺序建议：~~先修 sessions.js 缺陷~~（✅ 2026-11-03）→ ~~删 session/dialect/workdir~~（✅ 2026-11-03）→ ~~加 preset 六层~~（✅ 2026-11-04，tech/course/doc/engine 四层 + 三护栏，chapter/block 留位）→ ~~执行日志/stale~~（✅ 2026-11-04，journal.js + 文件依赖边 v1）→ ~~trace sidecar~~（✅ 2026-11-04，trace.js + replayTrace）。目标态全部落地；剩余：chapter/block override、trace 引擎级 CI 覆盖。
+重构顺序建议：~~先修 sessions.js 缺陷~~（✅ 2026-11-03）→ ~~删 session/dialect/workdir~~（✅ 2026-11-03）→ ~~加 preset 六层~~（✅ 2026-11-04，tech/course/doc/engine 四层 + 三护栏，chapter/block 留位）→ ~~执行日志/stale~~（✅ 2026-11-04，journal.js + 文件依赖边 v1）→ ~~trace sidecar~~（✅ 2026-11-04，trace.js + replayTrace）。目标态全部落地；剩余：`expect=` 断言（2026-11-12 定稿，§5.1）、chapter/block override、trace 引擎级 CI 覆盖。

@@ -1,6 +1,6 @@
 # MDCODE2RUN
 
-Markdown 代码执行引擎：**块角色标注 + 章会话 + file= 物化 + 过期链 + 重放 + 作业**。
+Markdown 代码执行引擎：**块角色标注 + 章会话 + file= 物化 + 过期链 + 重放 + 作业 + 断言**。
 无头核心——**引擎不知道 DOM 的存在**，结果只经结果契约 + 事件流交付，
 
 > 设计规范见 [`DESIGN.md`](./DESIGN.md)（两轴分离、六层配置、marker 语义、执行日志/stale、复现模式、不做清单）。README 是使用说明，DESIGN 是设计权威，二者冲突以 DESIGN 为准。
@@ -44,7 +44,7 @@ const result = await engine.run(ctx, {
   onChunk: ({ stream, text }) => {},      // stdout/stderr 实时流
   // replay: true,                        // ⏩ 从本章开头连跑到这里
 })
-// result: { ok, kind, stdout, text, error, rows?, images?, session?, job? }
+// result: { ok, kind, stdout, text, error, rows?, images?, session?, job?, expect? }
 
 engine.events.on("chunk", d => {})        // started / chunk / done（EventEmitter）
 engine.resetSession(ctx)                  // ⟳ 销毁会话，下次运行重建
@@ -79,6 +79,7 @@ info-string 的权威规则见 [`FENCE.md`](./FENCE.md)（语法、冲突矩阵�
 | `setup` | 引导块 | 会话建立时自动先跑，要求幂等 |
 | `file=<相对路径>` | 文件块 | 物化进章工作目录（跨语言文件总线），不可执行 |
 | `job` | 作业模式 | 异步启动 + 日志流 + 树杀终止；与 demo/setup/file 互斥 |
+| `expect=<串>` | 断言块 | 执行后核对：stdout 包含；`@路径` 文件存在非空；`@路径:串` 文件内容包含。与 demo/file/job 互斥（**未接线**，见 DESIGN §13） |
 
 （`session=`/`dialect=`/`workdir=` 已按 DESIGN §12 删除——六门课零需求。
 写它们记 `未知标注` problem、块降级展示；SQL 方言用直标围栏 ` ```hive ` 等。）
@@ -178,7 +179,8 @@ TODO.md                路线图与已知问题
 
 1. **引擎不知道 DOM 的存在**——document/window 零引用；呈现 = 消费者渲染结果契约。
 2. **结果契约是唯一的墙**：`{ ok, kind, stdout, text, error }` 上扩展 `rows`（query）、
-   `images`（图捕获）、`session`（章会话 HUD）、`job`（作业句柄）。上面三层不认识具体语言。
+   `images`（图捕获）、`session`（章会话 HUD）、`job`（作业句柄）、`expect`（断言失败时
+   expected/actual）。上面三层不认识具体语言。
 3. **章 = 会话边界**（h1）：同章同语言共享解释器状态，章工作目录跨语言共享
    （shell put 的文件 java 读得到）；跨章天然隔离。
 4. **重放只有最后一块进流**——重放的意义是恢复状态，中间块的输出只会淹没观众。

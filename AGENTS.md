@@ -30,7 +30,7 @@ This file provides guidance to AI agents when working with code in this reposito
 
 ## Project Overview
 
-mdcode2run 是 Markdown 代码执行引擎：**块角色标注 + 章会话 + file= 物化 + 过期链 + 重放 + 作业**。
+mdcode2run 是 Markdown 代码执行引擎：**块角色标注 + 章会话 + file= 物化 + 过期链 + 重放 + 作业 + 断言**。
 无头核心——**引擎不知道 DOM 的存在**，结果只经结果契约 + 事件流交付，呈现归宿主
 （姊妹项目 [md2slides](https://github.com/wenlanstudio/md2slides) 放映器或任意自定义宿主）。
 
@@ -157,7 +157,8 @@ process.exit 之前落定**——`t()` 同步调用 async fn、末尾直接 `pro
 
 1. **引擎不知道 DOM 的存在**——document/window 零引用；呈现 = 消费者渲染结果契约。
 2. **结果契约是唯一的墙**：`{ ok, kind, stdout, text, error }` 上扩展 `rows`（query）、
-   `images`（图捕获）、`session`（章会话 HUD）、`job`（作业句柄）。上面三层不认识具体语言。
+   `images`（图捕获）、`session`（章会话 HUD）、`job`（作业句柄）、`expect`（断言失败时
+   expected/actual）。上面三层不认识具体语言。
 3. **章 = 会话边界**（h1）：同章同语言共享解释器状态，章工作目录跨语言共享
    （shell put 的文件 java 读得到）；跨章天然隔离。会话 key = 文档路径 + 章行号 + 语言族。
 4. **重放只有最后一块进流**——重放的意义是恢复状态，中间块的输出只会淹没观众。
@@ -170,9 +171,10 @@ process.exit 之前落定**——`t()` 同步调用 async fn、末尾直接 `pro
 - **配置三层**（优先级从高到低）：fence meta（块级）> front-matter `code-exec:`
   （文档级）> `createEngine` config（引擎层）。**秘密（密码 / ssh 档案）只放引擎层**
   ——前言层无权携带，这是讲义能进 git / 分享的前提。别在新代码里给前言层加秘密通道。
-- **块角色词汇表**（fence info-string）：`demo` / `setup` / `file=<路径>` /
-  `session=<名>` / `dialect=<名>` / `workdir=<路径>` / `job`。词汇解析在 fences.js；
-  「解析了」不等于「被消费了」——接词汇时以 README 词汇表的状态列为准，别信记忆。
+- **块角色词汇表**（fence info-string）：`demo` / `setup` / `job` / `file=<路径>` /
+  `expect=<串>`（断言，未接线）。（`session=`/`dialect=`/`workdir=` 已删——写它们记
+  未知标注、块降级展示。）词汇解析在 fences.js；「解析了」不等于「被消费了」——
+  接词汇时以 README 词汇表的状态列为准，别信记忆。
 - **执行原型**（不是按语言分类，是按形状）：eval（常驻解释器）/ exec（一次性）/
   query（SQL → rows）/ job（异步长任务）/ tunnel（ssh 提示符路由）。新语言先想清楚
   归哪个原型，再决定 languages/ 与 runners/ 各加什么。

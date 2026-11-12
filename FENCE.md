@@ -17,7 +17,7 @@ mdcode2run 怎么对待一个代码块，**全部由围栏开启行的 info-stri
 - **`lang` 在最前**：小写化后用于路由语言模块；空则视为不支持。
 - `lang` 之后是空格 / 制表符分隔的 token，分两类：
   - **旗标**（裸词）：`demo` / `setup` / `job`
-  - **键值**：`file=`
+  - **键值**：`file=` / `expect=`（断言，§4；尚未接线，见 DESIGN §13）
 - 值可单双引号包住（路径含空格时必须加引号）：`file="my data.csv"`。
 - **未知 token 一律忽略**；但未知的 `key=value` 记入 `problems`（多半是拼错标注）。
 - 值大小写**原样保留**；键名与旗标小写化后识别。
@@ -39,6 +39,8 @@ mdcode2run 怎么对待一个代码块，**全部由围栏开启行的 info-stri
 
 > 「进过期链」指按文档序纳入会话状态推进；`setup` 不进过期链（它在链之前自动跑），
 > 但重放会跑它。`demo` / `file` / `invalid` 一律不进任何执行流。
+>
+> `expect=` 不是角色——是挂在 `code`/`setup` 上的核对修饰（§4），冲突裁决见 §6。
 
 唯一可执行角色集在 `index.js::RUNNABLE_ROLES = new Set(["code", "setup"])`——改这里
 等于改执行资格，别在别处另判。
@@ -99,6 +101,33 @@ date,amount
   违反记 `problems`，块降级为 `invalid`。
 - 语言标记随意（`csv` / `text` 都行）——`file=` 一旦出现，块角色就是 `file`，不看语言。
 
+### `expect=<串>` —— 断言（执行后核对）
+
+````
+```python expect=6
+1 + 2 + 3
+```
+
+```bash expect="@out/part-r-00000:hello 2"
+hadoop jar wc.jar WordCount in out
+```
+````
+
+三种形态，一个键：
+
+- `expect=<串>`：块 stdout（trim、归一换行）**包含** `<串>`
+- `expect=@<相对路径>`：章工作目录内文件**存在且非空**
+- `expect=@<相对路径>:<串>`：文件存在且内容（UTF-8）**包含** `<串>`
+
+- 不改变 role；仅 `code` / `setup` 可挂，与 `demo`/`file=`/`job` 互斥（§6）。
+- 路径规则同 `file=`（相对、禁绝对、禁 `..`）——相对路径不含冒号，取第一个 `:` 分路径与串。
+- 检查时机 = 块执行后；产物文件靠运行时副作用捕获定位（同文件依赖边的快照）。
+- 失败 → `ok:false`，`expected/actual` 进结果契约；`setup` 挂它失败 → 会话建立中止。
+- query 的 rows 结构化比对 v1 不做。
+- 值含空格须加引号（§1）；值为空或 `@` 路径非法 → 记 problem，块降级 `invalid`。
+- **状态：尚未接线（2026-11-12 定稿，DESIGN §5.1/§13）**——实现前写 `expect=` 会命中
+  「未知 key=」规则、块降级展示；本节先定语义。
+
 ### ~~`session=<名>`~~ / ~~`dialect=<名>`~~ / ~~`workdir=<路径>`~~ —— 已移除
 
 三个键值标注**已按 DESIGN §12 删除**（v0.1 曾解析存档但从未接线，六门课验证零需求）。
@@ -150,6 +179,9 @@ code-exec:
 | 任意角色 + `job`              | 见下              |                                   |
 | `job` 单独（仍是 code）       | `code` + `job:true` | —                              |
 | `job` + `demo`/`setup`/`file` | `invalid`        | `job 与 demo/setup/file 互斥`     |
+| `expect=` + `demo`/`file=`/`job` | `invalid`     | `expect 与 demo/file/job 互斥`    |
+| `expect=` + `setup`           | 角色照常         | 校验引导块本身（失败中止会话建立） |
+| `expect=` 值非法（空值 / `@` 路径绝对或含 `..`） | `invalid` | `expect= 须为 <串> 或 @<相对路径>` |
 | 未知 `key=`                   | 角色照常         | `未知标注 key=`                    |
 | 重复同 `key=`                 | 用第一个         | `重复标注 key=`                    |
 | `file=` 值非法                | `invalid`        | `file= 须为章工作目录内的相对路径` |
@@ -223,6 +255,14 @@ hadoop jar wc.jar WordCount input.txt output/
 ```sql
 SELECT word, COUNT(*) FROM wc GROUP BY word;
 ```
+
+```python expect=6
+1 + 2 + 3
+```
+
+```bash expect="@out/part-r-00000:hello 2"
+hdfs dfs -cat out/part-r-00000
+```
 ````
 
 **坏（会降级为 invalid，仅展示）**
@@ -231,6 +271,7 @@ SELECT word, COUNT(*) FROM wc GROUP BY word;
 ```bash demo setup              角色冲突（demo + setup）
 ```csv file=/abs/path.csv       file= 用了绝对路径
 ```bash job setup               job 与 setup 互斥
+```bash demo expect=ok          expect 与 demo 互斥
 ```
 ````
 
@@ -246,6 +287,7 @@ SELECT word, COUNT(*) FROM wc GROUP BY word;
 
 - 块正文里的 `[user@host ~]$` 提示符是 **shell 模块的 tunnel 路由判据**，不在
   info-string 里——写法见 `runners/shell.js::parsePromptTarget`。
+- `expect=` 断言**尚未接线**（DESIGN §5.1/§13）：实现前写它命中「未知 key=」、块降级展示。
 
 ## 附：解析函数清单（`fences.js`）
 

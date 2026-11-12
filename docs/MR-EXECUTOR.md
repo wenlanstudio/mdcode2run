@@ -1,0 +1,276 @@
+# 通用 MapReduce 执行器架构（四档提交粒度）
+
+> 状态：**设计草案**（2026-11-12）。本轮只产出设计，未改任何产品代码。
+> 关联：`sample/mrjob/README.md`（L1 原型）、`./FRONTMATTER.md`（front-matter 与配置优先级）、
+> `../FENCE.md`（通用块级 `expect=` 断言）、
+> `../../wenshu-server/docs/TEACHING-SPEC.md`（断言词汇与判分姿态）、
+> `../../wenlan/docs/design/course-workspace-design.md`（`code/` 章工作目录与本地判）。
+>
+> 目标：一份**不认识具体题目**的执行器，能验任意学生写的 MapReduce 代码，后续接进文览。
+> 本文回答「四档粒度全做时，项目该怎么分模块」。
+
+---
+
+## 1. 两条正交轴（首要结构决策）
+
+| 轴 | 取值 | 由谁分派 | 产物 |
+|---|---|---|---|
+| A · 代码粒度 `scaffold` | `body` / `method` / `class` / `project` | `scaffolds/index.js` | 一组完整 `.java` |
+| B · 执行后端 `mode` | `unit` / `local` / `yarn` | `backend/index.js` | 一次运行的观测数据 |
+
+**两轴必须独立分派，绝不写成 4×3 = 12 个分支**。`execute()` 只做一次线性编排：
+`spec → 收源码 → scaffolds[spec.scaffold] → validate → workdir → build → backend[spec.mode] → observe → asserts → RunReport`。
+新增一档粒度或新增一个后端，都只加一个模块，不碰其它模块。
+
+第三条轴 `judge ∈ {local, server}` 属于教学层（TEACHING-SPEC），**不进执行器**。
+
+`scaffold` 是**判分契约**不是讲义标注：通用引擎里片段/程序由写法表达（裸块 vs `file=`，
+DESIGN §5），粒度不进围栏；只有题目按档收学生代码、需要分派织入时 scaffold 才出现。
+通用块级轻量断言另见 `FENCE §4 expect=`（stdout 包含 / 文件存在 / 文件内容包含）——
+本执行器的 `asserts[]` 是判分专用重型断言，两者互补不重叠。
+
+---
+
+## 2. 在现有引擎里的落位：不另起炉灶
+
+`lib/index.js` 已是四层架构（Runner → 语言模块 → 编排 → 门面），并有稳定结果契约
+`{ok, kind, stdout, text, error, rows?, images?, session?, job?}`、events、journal/trace、
+preset 六层配置、以及 `kind:"job"` 的异步长作业契约。MapReduce 执行器应作为**新的语言族 `hadoop`**
+注册进 `LANGUAGES`，复用这一切，而不是另写一套引擎。
+
+需要新增的两处引擎能力：
+
+1. `LANGUAGES.hadoop = require("./languages/hadoop")` —— 标准语言模块接口
+   `{family, langs, checkRuntime(ctx), runOpts(ctx), run(source, opts), resetSession, dispose}`。
+   `langs` 认 `run=hadoop` 对应的语言标记；`checkRuntime` 检查 JDK8 + 3.1.3 jar + 3.1.0 winutils。
+2. **门面 `runDocument(md, opts)`** —— 解决粒度错配。引擎现状是「一个围栏块 = 一次 `run(ctx)`」，
+   而 mrjob 是「一篇文档 = 一个作业」。识别到 front-matter 的 `mr-job:` 段时，宿主把 ▶
+   渲染成「运行整份作业」并调 `runDocument()`；块级 `run(ctx)` 仍保留给普通 jshell 块和
+   未来的单块逻辑档。`runDocument` 内部从 `opts.doc.md` 重新解析整篇，不依赖被点中的那块。
+
+`lib/mr/` 是 hadoop 族的**内部子系统**，引擎其它部分不直接引用它。
+
+---
+
+## 3. 目录结构
+
+```
+mdcode2run/
+├─ lib/
+│  ├─ index.js                    # +LANGUAGES.hadoop、+runDocument 门面（其余不动）
+│  ├─ languages/
+│  │  ├─ java.js                 # 不动：jshell 代码块，JDK17
+│  │  └─ hadoop.js               # 新增：语言族适配器（薄，只做接口翻译）
+│  ├─ runners/
+│  │  └─ hadoop.js               # 新增：块级入口 → mr.execute()
+│  └─ mr/                        # 新增：执行器核心
+│     ├─ index.js                # execute(spec, ctx)：唯一的阶段编排入口
+│     ├─ spec.js                 # JobSpec 解析 / 校验 / 默认值 / 兼容旧 mr-job:
+│     ├─ collect.js              # 从 md 围栏或目录收集学生源码与 fixtures
+│     ├─ scaffolds/
+│     │  ├─ index.js             # 注册表 + 按 scaffold 分派
+│     │  ├─ skeleton.js          # 共用：类壳 / import / Driver 生成
+│     │  ├─ body.js              # L1：函数体（现有 sample/mrjob/weave.js 搬入）
+│     │  ├─ method.js            # L2：完整方法
+│     │  ├─ class.js             # L3：完整类
+│     │  ├─ project.js           # L4：完整工程
+│     │  └─ remap.js             # lineMap + javac 诊断回映到学生行号
+│     ├─ validate/
+│     │  ├─ index.js             # 按 scaffold 选校验器
+│     │  ├─ signature.js         # L2：方法名 / 形参类型 / @Override
+│     │  └─ class-shape.js       # L3：类名 / extends / 泛型；L4：主类探测
+│     ├─ env.js                  # 双 JDK、jar 与 winutils 分离、空格路径、hermetic conf
+│     ├─ workdir.js              # .mdjob/ 沙箱、清理、进程树 kill
+│     ├─ build.js                # javac / jar，classpath 白名单
+│     ├─ backend/
+│     │  ├─ index.js             # 按 mode 分派
+│     │  ├─ unit.js              # A：MapContextImpl / ReduceContextImpl stub 直调
+│     │  ├─ local.js             # B：java -cp 主类，LocalJobRunner（现有 submit 段）
+│     │  └─ yarn.js              # C：yarn jar（预留；复用引擎 kind:"job" 契约）
+│     ├─ observe.js              # stdout/stderr / counters / part-r-* / 耗时
+│     ├─ asserts/
+│     │  ├─ index.js             # 逐条执行 + 结果收集
+│     │  ├─ match-output.js      # 主证据：真实输出比对
+│     │  ├─ counter.js          # counter 断言
+│     │  ├─ check-file.js        # 产物存在性
+│     │  └─ static-rule.js       # 禁用 API 等（check-code 降级到此）
+│     └─ report.js               # RunReport 构造 + 诊断分类
+├─ sample/mrjob/                # 降级为「L1 标本 + 回归语料」
+│  ├─ cli.js                    # 改薄壳：调 lib/mr.execute()
+│  └─ test.js                   # 保留为 M1 的行为回归
+└─ test/
+   ├─ mr-spec.test.js
+   ├─ mr-scaffold-{body,method,class,project}.test.js
+   ├─ mr-validate.test.js
+   ├─ mr-remap.test.js
+   └─ mr-e2e.test.js            # 真实 Hadoop 门控（沿用 MDX_MRRUN=1）
+```
+
+---
+
+## 4. 三个稳定契约
+
+### 4.1 `JobSpec`（唯一输入）
+
+```js
+{
+  specVersion: 1,
+  id: "wordcount-basic",
+  scaffold: "body",              // body | method | class | project；缺省 body（旧讲义零迁移）
+  mode: "local",                 // unit | local | yarn；缺省 local
+  job: {                         // scaffold !== project 时骨架所需
+    name: "WordCount",
+    types: { in: [...], "map-out": [...], out: [...] },
+    combine: "reduce", input: "data/bigdata.txt", output: "out/wordcount",
+    jar: "wc.jar", imports: [], classpath: "", mainClass: ""   // mainClass 仅 project 档必填
+  },
+  sources:  [ { role: "map", code: "...", file?: "src/WordCountMapper.java" } ],
+  fixtures: [ { path: "data/bigdata.txt", content: "..." } ],
+  golden:   { path: "out/wordcount/part-r-00000", content: "...", compare: "sorted-lines" },
+  asserts:  [ { kind: "match-output", ... }, { kind: "counter", name: "MAP_OUTPUT_RECORDS", gte: 1 } ],
+  limits:   { timeoutMs: 20000, maxOutputBytes: 1048576 }
+}
+```
+
+`spec.js` 负责把旧的 `mr-job:` front-matter 与 TEACHING-SPEC 的载荷围栏**归一成同一份 JobSpec**；
+未知键一律报 problem，不静默忽略（沿用 mrjob 的无歧义原则）。
+
+### 4.2 `WovenSources`（适配器的统一输出，也是唯一的接缝）
+
+```js
+{
+  ok: true,
+  files: { "WordCountMapper.java": { code, lineMap }, ... },  // 完整源码，键 = 文件名
+  jar, mainClass, input, output, classpath,
+  problems: []
+}
+```
+
+**刻意与现有 `sample/mrjob/weave.js` 的返回同形**——`run.js` 的编译 / jar / 提交段
+只消费 `{files, jar, mainClass, input, output, classpath}`，因此搬到 `build.js` / `backend/local.js`
+时可原样复制，M1 的行为回归有保障。
+
+### 4.3 `RunReport`（唯一输出）
+
+```js
+{
+  specVersion: 1, id, scaffold, mode,
+  ok, stage,                    // spec|collect|scaffold|validate|build|submit|assert
+  diagnostics: [ { level, kind, message, file?, line?, studentLine? } ],
+  asserts: [ { kind, passed, expected, actual } ],
+  job: { counters, durationMs, outputFiles, bytes },
+  artifacts: { workdir, sources, jar, output }
+}
+```
+
+**只报事实，不算分**。`score` / `step.point` / 竞答公式全归教学层（TEACHING-SPEC §四）。
+任何阶段失败都返回 RunReport（用 `stage` 指明死在哪），不抛异常——与引擎「失败走契约」铁律一致。
+
+---
+
+## 5. 四档适配器职责
+
+| 档 | 学生提交 | 适配器动作 | 必做校验 | lineMap |
+|---|---|---|---|---|
+| `body` | ` ```java map ` 等方法体语句 | `skeleton.js` 生成类壳 + 签名 + import + Driver，片段嵌入方法体 | 片段必需且唯一、`types` 形状、角色冲突 | 逐行完整 |
+| `method` | 完整 `protected void map(...)` | 生成类壳 + import + Driver，整段方法嵌入类体 | 方法名、形参类型与 `types` 一致、返回 `void`、**`@Override` 必须存在** | 方法级 |
+| `class` | 完整 `public class XxxMapper extends Mapper<...>` | 校验形状，可选补 import，生成 Driver | 类名 = `{name}Mapper` / `{name}Reducer`、`extends`、泛型四元组、禁 `package` | 文件级 |
+| `project` | 完整工程（含 Driver） | **零织入**：只收集文件、探测入口主类 | 主类存在、路径不逃逸、输入/输出由 argv 传入 | 无（原样） |
+
+三个必须写进校验器的坑：
+
+- **L2 签名陷阱**：学生漏写 `@Override` 且签名写错时，javac 会把它当新方法放行，
+  Job 调用父类默认 `map` → 编译通过、输出为空。`signature.js` 必须显式比对，不能只靠编译器。
+- **L3 类名契约**：Driver 由骨架生成时靠约定名引用 Mapper/Reducer，类名不符就装配不上。
+- **L4 主类探测**：扫 `public static void main`，或由 `spec.job.mainClass` 显式声明；
+  `run.js` 现有的 `java -cp ... <MainClass> <in> <out>` 传参方式天然兼容。
+
+静态校验用轻量源码探针（正则 + 编译兜底），**不引入 Java parser**：错误定位靠 `lineMap` 回映，
+最终正确性交给 javac 与真实输出。
+
+---
+
+## 6. 一次执行的阶段机
+
+```
+md / 目录
+  → spec.js        解析 + 默认值 + 兼容旧 mr-job:
+  → collect.js     收学生源码与 fixtures
+  → scaffolds[]    按 scaffold 归一成 WovenSources
+  → validate[]     按 scaffold 静态校验（失败早退，RunReport.stage=validate）
+  → workdir.js     建 .mdjob/ 沙箱、物化 fixtures、写 hermetic core-site.xml
+  → build.js       javac → jar（失败经 remap 回映成学生行号）
+  → backend[]      按 mode 运行；流式日志、超时、进程树 kill
+  → observe.js     采集退出码 / stdout / stderr / counters / part-r-* / 耗时
+  → asserts[]      逐条执行断言（主证据 = match-output + counters）
+  → report.js      RunReport
+```
+
+`observe` 与 `asserts` 分离：执行器只负责「看到什么」，判分规则是数据（`spec.asserts`）。
+
+---
+
+## 7. 环境与配置（复用已踩过的坑）
+
+`env.js` 收拢 `sample/mrjob/run.js` 里已验证的全部 Windows 适配，不要在别的模块里重写：
+
+- **双 JDK 并存**：`code-exec.java.JAVA_HOME`（JDK17，jshell 代码块）与 `MDX_JDK_HOME`/`JAVA_HOME`
+  （JDK8，Hadoop 3.1.x 编译提交）各读各的，互不覆盖。
+- **jar 与原生层分离**：`MDX_HADOOP_HOME` → 3.1.3 `share/hadoop` 全集；
+  `MDX_WINUTILS_HOME`/`HADOOP_HOME` → 3.1.0 的 winutils.exe / hadoop.dll（3.1.3 自带那颗本机不可用）。
+- **空格路径**：子进程环境里改写为无空格运行时路径，不改机器全局。
+- **hermetic 配置**：`hadoop.tmp.dir` / staging / local 全部钉进带盘符的作业目录，
+  必须写 `core-site.xml` 前置进 classpath（`-D` 对 Hadoop 配置键无效）。
+- **提交方式**：绕开 `hadoop.cmd`，用 `java -cp conf;classes;jars <MainClass> in out`；
+  `java.library.path` 指向原生 bin。
+- **进程回收**：超时用 `taskkill /T /F` 杀整棵树；每次运行重建 `.mdjob/`。
+- **不让学生交 pom**：`project` 档的依赖仍由引擎白名单给，只收 `.java`（否则等于交了任意命令执行入口）。
+
+配置优先级沿用引擎六层 `tech < course < doc(front-matter) < chapter < block < engine`；
+文档层用 `code-exec.hadoop.*` 或 `mr-job:` 段，秘密只在 engine 层。
+
+---
+
+## 8. 与文览 / 文枢的接线
+
+- `run=hadoop` 命中 `familyOf()` → hadoop 语言族；讲义带 `mr-job:` 时走 `runDocument()`。
+- `.mdjob/` 落在 `{projectsRoot}/{course}/code/` 章工作目录内，`asserts[].path` 相对它解析
+  ——与 `course-workspace-design.md` 的约定一致，教学层零改动。
+- `judge=local`（机房实训 purpose=2）→ 按 `t_step_record` 申报；服务端只收 RunReport 摘要与
+  限长证据，**不跑学生代码**。
+- 结果卡回填 / 「映 · 览」投屏 / ws 实时反馈由宿主消费 RunReport；执行器不碰 DOM（引擎铁律）。
+- 长作业（yarn / 班级批量）返回 `kind:"job"` 的 `{id, stop, done}`，复用 `runners/job.js` 的契约，
+  不自造生命周期。
+
+---
+
+## 9. 改造路径（每一步都可回归，不推倒重来）
+
+| 里程碑 | 内容 | 回归方式 |
+|---|---|---|
+| M0 | `spec.js` / `report.js` 契约定型，纯函数，零 Hadoop | 单测 |
+| M1 | 搬迁：`sample/mrjob` 的 parse→`scaffolds/body.js`、weave→`skeleton.js`+`remap.js`、run 的编译/提交→`build.js`+`backend/local.js`+`env.js`+`workdir.js`；`cli.js` 转薄壳 | **用现有 `wordcount.md` 实跑，行为零变化** |
+| M2 | 加 `method` / `class` / `project` 三档适配器 + 两个校验器 | 四档各一份单测 + 实跑 |
+| M3 | `backend/unit.js`（Context stub 直调） | 秒级单测，不依赖 winutils |
+| M4 | `asserts/*` + `RunReport` | 夹具级断言测试 |
+| M5 | `languages/hadoop.js` + `runners/hadoop.js` + `runDocument` 门面，点亮 `run=hadoop` | 引擎现有测试全绿 + 文览联调 |
+| M6 | `backend/yarn.js` + 结果卡 / 投屏 | 真集群环境门控 |
+
+M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料」保留。
+
+---
+
+## 10. 边界与风险清单
+
+1. **两轴正交**：`scaffold` 与 `mode` 各有独立分派器，禁止在 `execute()` 里出现组合分支。
+2. **RunReport 不算分**：`score` 属教学层；执行器被服务端判复用时不能携带本地计分语义。
+3. **`check-code` 降级**：TEACHING-SPEC 的 loose 文本比对对 MapReduce 的多种正确写法
+   （`StringTokenizer` vs `split`、变量命名、循环形式）会大量误判；只用于禁用 API 等静态规则，
+   主证据是 `match-output` 的真实输出加 counters。
+4. **异步作业复用 `kind:"job"`**，不要另写一套启动/终止/日志协议。
+5. **四档共用同一份 `.mdjob/` 结构与产物路径**，断言里的 `path=` 不随 scaffold 变化，
+   否则教学层要为四档写四套题面。
+6. **诊断回映是 L1/L2 的核心价值**：`lineMap` 必须在适配器里如实产出，
+   学生看到的应是「map 片段第 2 行」而不是 `WordCountMapper.java:13`。
+7. **L2/L3 的静态校验先于编译**：编译通过不等于形状正确（签名漏 `@Override`、类名不符都是
+   「编译过但跑不出结果」的典型）。
