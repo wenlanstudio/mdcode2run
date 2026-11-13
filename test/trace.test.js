@@ -68,6 +68,29 @@ t("round-trip：serialize → parse 还原等价", () => {
   assert.equal(entries[1].src, "trace")
 })
 
+t("planTrace：src=document 的整份作业运行标 skip，不按块判 stale", () => {
+  const parsed = { blocks: [], fences: [] }
+  const entries = [fakeEntry({ src: "document", line: -1, hash: fnv1a("整篇文档") })]
+  const plan = planTrace(entries, parsed)
+  assert.equal(plan[0].action, "skip")
+  assert.equal(plan[0].blockIndex, -1)
+  // 与块级条目混排时互不干扰
+  const mixed = planTrace([
+    ...entries,
+    fakeEntry({ line: 10, hash: fnv1a("x"), src: "run" }),
+  ], { blocks: [{ line: 10, runnable: true }], fences: [{ code: "x" }] })
+  assert.deepEqual(mixed.map(s => s.action), ["skip", "run"])
+})
+
+t("parse/round-trip：document 来源不被回落成 run", () => {
+  const one = serializeTrace([{ ch: -1, entries: [fakeEntry({ n: 1, src: "document", line: -1 })] }], "d.md")
+  assert.equal(JSON.parse(one.split("\n")[1]).src, "document")
+  const { ok, entries } = parseTrace(one, "d.md")
+  assert.equal(ok, true)
+  assert.equal(entries[0].src, "document")
+  assert.equal(entries[0].ch, -1)
+})
+
 t("planTrace：hash 一致 run；源码变了/块没了/不可执行 → stale", () => {
   const codeA = "print(1)"
   const codeB = "print(2)"
