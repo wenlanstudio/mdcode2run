@@ -84,6 +84,10 @@ info-string 的权威规则见 [`FENCE.md`](./FENCE.md)（语法、冲突矩阵�
 （`session=`/`dialect=`/`workdir=` 已按 DESIGN §12 删除——六门课零需求。
 写它们记 `未知标注` problem、块降级展示；SQL 方言用直标围栏 ` ```hive ` 等。）
 
+> **mr-job 体裁**（front-matter 带 `mr-job:` 段的 MapReduce 作业文档）：`kind:"mr"`，
+> stage 片段（`java map` 等）与 `bash job` 提交块由文档级 `runDocument()` 管辖（块级 ▶ 收起），
+> 普通 bash/java/tunnel 块照旧可执行——见 `docs/MR-EXECUTOR.md`。
+
 ## 环境配置（preset 六层，DESIGN §4）
 
 ```
@@ -154,7 +158,7 @@ HiveServer2 常只监听集群节点的 `localhost:10000`，本机（尤其 Wind
 
 ```
 lib/                   引擎实现（bin 与测试之外的全部源码都在这层）
-  index.js             引擎门面（parse / locate / run / replay / resetSession / journalOf / traceOf / traceLoad / replayTrace / events）
+  index.js             引擎门面（parse / locate / run / replay / resetSession / journalOf / traceOf / traceLoad / replayTrace / runDocument / events）
   journal.js           执行日志（章作用域 ▶ 序列；result.session.seq + journalOf 供宿主渲染）
   trace.js             trace sidecar 纯函数层（JSONL 序列化/校验/重演计划；文件 I/O 在门面）
   preset.js            preset 六层解析核心（tech/course 装订 + 三护栏，纯函数）

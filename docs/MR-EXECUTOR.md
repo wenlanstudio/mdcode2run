@@ -40,13 +40,18 @@ preset 六层配置、以及 `kind:"job"` 的异步长作业契约。MapReduce �
 
 需要新增的两处引擎能力：
 
-1. `LANGUAGES.hadoop = require("./languages/hadoop")` —— 标准语言模块接口
-   `{family, langs, checkRuntime(ctx), runOpts(ctx), run(source, opts), resetSession, dispose}`。
-   `langs` 认 `run=hadoop` 对应的语言标记；`checkRuntime` 检查 JDK8 + 3.1.3 jar + 3.1.0 winutils。
+1. ~~`LANGUAGES.hadoop = require("./languages/hadoop")`~~ —— **M5 修订（2026-11-13）：体裁检测取代
+   lang 路由**。mr 文档的块 lang 仍是 `java`（`java map` 片段），按 lang 认族必撞 jshell——
+   改为 front-matter 体裁检测：`parse()` 见 `mr-job:` 段即 `kind: "mr"`；**体裁是加法不是减法**，
+   只有管线自营块（stage 片段 + job 提交块，`mrOwned`）收口到 runDocument，普通
+   bash/java/tunnel 块照旧可执行——Hadoop 讲义本来就是混合体（hdfs 命令走 bash、java 基础
+   走 jshell、片段归作业）。`jobSpecOf` 的 fail-closed 同步收窄到被消费块（stage/file）：
+   普通块的问题（含主引擎的 `expect=`）不拦作业，各管各的辖区。
 2. **门面 `runDocument(md, opts)`** —— 解决粒度错配。引擎现状是「一个围栏块 = 一次 `run(ctx)`」，
    而 mrjob 是「一篇文档 = 一个作业」。识别到 front-matter 的 `mr-job:` 段时，宿主把 ▶
    渲染成「运行整份作业」并调 `runDocument()`；块级 `run(ctx)` 仍保留给普通 jshell 块和
-   未来的单块逻辑档。`runDocument` 内部从 `opts.doc.md` 重新解析整篇，不依赖被点中的那块。
+   未来的单块逻辑档。`runDocument` 委托 `lib/mr` 的 `runDoc`（薄门面），RunReport 原样过墙
+   （宿主直接渲染 diagnostics/asserts/job），started/chunk/done 事件照发（family="hadoop"）。
 
 `lib/mr/` 是 hadoop 族的**内部子系统**，引擎其它部分不直接引用它。
 
@@ -253,7 +258,8 @@ md / 目录
 
 ## 8. 与文览 / 文枢的接线
 
-- `run=hadoop` 命中 `familyOf()` → hadoop 语言族；讲义带 `mr-job:` 时走 `runDocument()`。
+- 讲义带 `mr-job:` 段 → 体裁 `kind:"mr"`（fences.js 检测）：块级 ▶ 只对管线自营块收口，
+  整份作业走 `runDocument()`；普通 bash/java 块照旧走块级 `run()`（M5 修订，见 §2）。
 - `.mdjob/` 落在 `{projectsRoot}/{course}/code/` 章工作目录内，`asserts[].path` 相对它解析
   ——与 `course-workspace-design.md` 的约定一致，教学层零改动。
 - `judge=local`（机房实训 purpose=2）→ 按 `t_step_record` 申报；服务端只收 RunReport 摘要与
@@ -273,7 +279,7 @@ md / 目录
 | M2 | 加 `method` / `class` / `project` 三档适配器 + 两个校验器 | **✅ 2026-11-13**（`scaffolds/{method,class,project,index}.js` + `validate/{signature,class-shape,index}.js`；fm 顶层 scaffold/mode 直通、projectDir 目录外置、class 档 types 回读 + Driver 省类型行、project javac 诊断不经 remap；L2 签名陷阱/L3 类名契约/L4 主类探测全在 validate 阶段拦——先于 javac，无需 JDK 即可测）|
 | M3 | `backend/unit.js`（Context stub 直调） | **✅ 2026-11-13**（MdUnitDriver 与学生类同批编译：Mapper/Reducer.Context stub 直调 map/reduce，内存排序分组 + combiner 本地预聚合，落 part-r-00000；java 直启无 jar 无原生层；stub 抽象方法全集按 javac 点名闭环——32 个方法含 deprecated 缓存族；限 body/method/class 档） |
 | M4 | `asserts/*` + `RunReport` | **✅ 2026-11-13**（`observe.js` counters 解析——展示名/枚举名/组名三级键；`asserts/index.js` 四 kind：match-output 走 golden（exact/sorted-lines）、counter 阈值、check-file present/absent、static-rule pattern 禁 API；失败记录照收 stage="assert"，只报事实不算分；fm 侧 asserts 走 kv 串列表、golden 走嵌套映射，`\n/\t` 转义解码） |
-| M5 | `languages/hadoop.js` + `runners/hadoop.js` + `runDocument` 门面，点亮 `run=hadoop` | 引擎现有测试全绿 + 文览联调 |
+| M5 | 引擎接线 + 文览联调：体裁检测（`kind:"mr"`，管线自营块收口）+ `runDocument` 门面 + 文览 execService 桥/结果卡。~~languages/hadoop.js~~（M5 修订取消——体裁检测取代 lang 路由） | **M5a ✅ 2026-11-13**（fences isMrDoc/mrOwns + 门面 runDocument + jobSpecOf 辖区收窄；混合文档三态用例 mr-genre 7 项 + 全套 23/23）。M5b（wenlan 桥，先盘点现有执行链路）/ M5c（CDP 真机验收）待文览侧窗口期 |
 | M6 | `backend/yarn.js` + 结果卡 / 投屏 | 真集群环境门控 |
 
 M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料」保留。
