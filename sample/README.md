@@ -15,9 +15,18 @@
 
 ## mrjob/ —— 实验原型（非参照样本）
 
-`mrjob/` 是「一文档一 MapReduce 作业」的协议原型（骨架 front-matter + 正文只写
-方法体片段，引擎织入成完整 Java 工程）。独立于主引擎，不计入上表；
-自测走 `npm run test:mrjob`。走通后再决定是否收敛进主引擎词汇。
+`mrjob/` 是「一文档一 MapReduce 作业」的协议标本（front-matter 声明作业骨架 + 正文贴
+方法体片段**或完整类**，引擎织入成 Java 工程）。执行器已收进主引擎 `lib/mr/`
+（`docs/MR-EXECUTOR.md`，M0–M5 完成），这里保留标本与行为回归：
+
+| 标本 | 粒度 | 说明 |
+| --- | --- | --- |
+| `wordcount.md` | 方法体（`scaffold: body`，缺省） | 回归语料：`test.js` 钉它的内容与织入产物 |
+| `ready/wordcount.md` | 方法体 + `imports` | 可直接运行版（含教师附注与 `run.cmd`） |
+| `class-wordcount.md` | **完整类**（`scaffold: class`） | 贴完整 Mapper/Reducer 类，驱动由骨架生成 |
+| `class-wordcount-driver.md` | 完整类 + `java driver` 片段 | 另教驱动本身（片段 = main 方法体） |
+
+自测走 `npm run test:mrjob`；mr 标本以 `mode: unit` 在文览「运行整份作业」里可秒跑。
 
 ## 怎么跑
 

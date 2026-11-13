@@ -1,12 +1,22 @@
-# mrjob — 一文档一作业（原型试验场）
+# mrjob — 一文档一作业（标本与行为回归）
 
-「一份讲义 = 一个 MapReduce 作业」的协议原型：front-matter 声明作业骨架（类名、各阶段
-类型、combiner 策略、输入输出），正文只写每个阶段的**方法体片段**。引擎负责校验、
-织入成完整 Java 工程、编译、本地提交——外层类、方法签名、泛型、import、驱动 `main`
-全部由骨架生成，不写在正文里。
+「一份讲义 = 一个 MapReduce 作业」：front-matter 声明作业骨架（类名、各阶段类型、
+combiner 策略、输入输出），正文贴每个阶段的**方法体片段**（`scaffold: body`，缺省）
+**或完整类**（`scaffold: class`：`public class XxxMapper extends Mapper<…>` 顶格写）。
+引擎负责校验、织入成完整 Java 工程、编译、提交——外层类、方法签名、泛型、import、
+驱动 `main` 由骨架生成（`java driver` 片段可覆盖驱动，内容是 main 方法体）。
 
-这是主引擎（`../../`）之外的**实验分支**：不碰主引擎测试，验证「文档原型」这条路
-走得通之后，再决定收敛方式（词汇进 `fences.js` / 织入进 `chapter.js`，或独立成模块）。
+执行器已收进主引擎 `lib/mr/`（设计见 `../../docs/MR-EXECUTOR.md`）：四档粒度
+body/method/class/project × 两后端 unit/local，本目录只剩标本与行为回归测试。
+
+## 标本一览
+
+| 文件 | 档位 | 说明 |
+| --- | --- | --- |
+| `wordcount.md` | body | 回归语料（`test.js` 钉它），正文只有方法体 |
+| `ready/wordcount.md` | body | 可直接运行版（教师附注 + `run.cmd`） |
+| `class-wordcount.md` | class | 完整 Mapper/Reducer 类，驱动由骨架生成 |
+| `class-wordcount-driver.md` | class | 同上 + `java driver` 片段教驱动本身 |
 
 ## 快速开始
 
