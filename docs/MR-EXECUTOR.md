@@ -248,7 +248,10 @@ md / 目录
   必须写 `core-site.xml` 前置进 classpath（`-D` 对 Hadoop 配置键无效）。
 - **提交方式**：绕开 `hadoop.cmd`，用 `java -cp conf;classes;jars <MainClass> in out`；
   `java.library.path` 指向原生 bin。
-- **进程回收**：超时用 `taskkill /T /F` 杀整棵树；每次运行重建 `.mdjob/`。
+- **进程回收**：超时用 `taskkill /T /F` 杀整棵树；**每次运行开全新沙箱目录**
+  `.mdjob/r-<时间戳>-<随机>/`（旧运行目录 best-effort 回收，保留最近 3 个）——Windows 上
+  被删目录遇未释放句柄会进入 delete-pending（杀软/资源管理器/索引器读过即可能），
+  只能重启恢复，「删旧建新」对重跑不成立（M5c 真机验收发现的缺陷）。
 - **不让学生交 pom**：`project` 档的依赖仍由引擎白名单给，只收 `.java`（否则等于交了任意命令执行入口）。
 
 配置优先级沿用引擎六层 `tech < course < doc(front-matter) < chapter < block < engine`；
@@ -279,7 +282,7 @@ md / 目录
 | M2 | 加 `method` / `class` / `project` 三档适配器 + 两个校验器 | **✅ 2026-11-13**（`scaffolds/{method,class,project,index}.js` + `validate/{signature,class-shape,index}.js`；fm 顶层 scaffold/mode 直通、projectDir 目录外置、class 档 types 回读 + Driver 省类型行、project javac 诊断不经 remap；L2 签名陷阱/L3 类名契约/L4 主类探测全在 validate 阶段拦——先于 javac，无需 JDK 即可测）|
 | M3 | `backend/unit.js`（Context stub 直调） | **✅ 2026-11-13**（MdUnitDriver 与学生类同批编译：Mapper/Reducer.Context stub 直调 map/reduce，内存排序分组 + combiner 本地预聚合，落 part-r-00000；java 直启无 jar 无原生层；stub 抽象方法全集按 javac 点名闭环——32 个方法含 deprecated 缓存族；限 body/method/class 档） |
 | M4 | `asserts/*` + `RunReport` | **✅ 2026-11-13**（`observe.js` counters 解析——展示名/枚举名/组名三级键；`asserts/index.js` 四 kind：match-output 走 golden（exact/sorted-lines）、counter 阈值、check-file present/absent、static-rule pattern 禁 API；失败记录照收 stage="assert"，只报事实不算分；fm 侧 asserts 走 kv 串列表、golden 走嵌套映射，`\n/\t` 转义解码） |
-| M5 | 引擎接线 + 文览联调：体裁检测（`kind:"mr"`，管线自营块收口）+ `runDocument` 门面 + 文览 execService 桥/结果卡。~~languages/hadoop.js~~（M5 修订取消——体裁检测取代 lang 路由） | **M5a ✅ 2026-11-13**（fences isMrDoc/mrOwns + 门面 runDocument + jobSpecOf 辖区收窄；混合文档三态用例 mr-genre 7 项 + 全套 23/23）。M5b（wenlan 桥，先盘点现有执行链路）/ M5c（CDP 真机验收）待文览侧窗口期 |
+| M5 | 引擎接线 + 文览联调：体裁检测（`kind:"mr"`，管线自营块收口）+ `runDocument` 门面 + 文览 execService 桥/结果卡。~~languages/hadoop.js~~（M5 修订取消——体裁检测取代 lang 路由） | **M5a ✅ / M5b ✅ / M5c ✅（2026-11-13）**：a=引擎（fences isMrDoc/mrOwns + runDocument 门面 + 辖区收窄，mr-genre 7 项）；b=文览（execPanel「运行整份作业」+ RunReport 卡 + ipc run-document 通道 + mr 配置三路径，vue-tsc + 121 单测文件全绿）；c=CDP 真机验收（混合体块级收口/unit 0.4s/诊断回映「map 片段第 N 行」/断言 ✓✗/中文 i18n）+ 修 redirect：delete-pending 锁 → 每次运行独立沙箱（9c47951）并 UI 复验两次连跑均通过 |
 | M6 | `backend/yarn.js` + 结果卡 / 投屏 | 真集群环境门控 |
 
 M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料」保留。
@@ -294,7 +297,8 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
    （`StringTokenizer` vs `split`、变量命名、循环形式）会大量误判；只用于禁用 API 等静态规则，
    主证据是 `match-output` 的真实输出加 counters。
 4. **异步作业复用 `kind:"job"`**，不要另写一套启动/终止/日志协议。
-5. **四档共用同一份 `.mdjob/` 结构与产物路径**，断言里的 `path=` 不随 scaffold 变化，
+5. **四档共用同一份沙箱结构与产物布局**（`.mdjob/r-*/` 下的 src|classes|data|conf|out），
+   断言里的 `path=` 相对沙箱根解析、不随 scaffold 变化，
    否则教学层要为四档写四套题面。
 6. **诊断回映是 L1/L2 的核心价值**：`lineMap` 必须在适配器里如实产出，
    学生看到的应是「map 片段第 2 行」而不是 `WordCountMapper.java:13`。

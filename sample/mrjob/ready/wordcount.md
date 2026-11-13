@@ -124,13 +124,13 @@ cat out/wordcount/part-r-00000
 MDX_HADOOP_HOME='D:\bigdata\hadoop\hadoop-3.1.3' node ../cli.js wordcount.md run
 ```
 
-Windows 下也可以直接双击同目录的 `run.cmd`。跑通后产物在 `ready/.mdjob/`：
+Windows 下也可以直接双击同目录的 `run.cmd`。每次运行在 `ready/.mdjob/r-<时间戳>-<随机>/` 开全新沙箱（旧目录自动回收、保留最近 3 个）：
 
 ```text demo
-.mdjob/src/*.java                    织入生成的三个源文件
-.mdjob/classes/*.class              编译产物
-.mdjob/wc.jar                       作业 jar
-.mdjob/out/wordcount/part-r-00000   结果文件
+.mdjob/r-*/src/*.java                织入生成的三个源文件
+.mdjob/r-*/classes/*.class           编译产物
+.mdjob/r-*/wc.jar                    作业 jar
+.mdjob/r-*/out/wordcount/part-r-00000  结果文件
 ```
 
 换机器时把 `run.cmd` 里的 `MDX_HADOOP_HOME` 改成自己的完整发行版目录即可；若 `HADOOP_HOME` 本身就指向完整发行版，可完全不设这个变量。原生层（winutils）由 `HADOOP_HOME` 或 `MDX_WINUTILS_HOME` 自动解析，无需额外指定。
