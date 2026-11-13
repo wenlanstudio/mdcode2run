@@ -90,7 +90,9 @@ info-string 的权威规则见 [`FENCE.md`](./FENCE.md)（语法、冲突矩阵�
 > 普通 bash/java/tunnel 块照旧可执行——见 `docs/MR-EXECUTOR.md`。
 > P1 教学接线（引擎侧已落地）：`runDocument()` 落 trace、`report.steps` 按教师录制 trace
 > 序、`stepsOf()` / `guardStep()` / `fillTodos()` / `labReportOf()` 供教学层消费；
-> 顺序只认 trace，`<!--step-->` 只做归组锚点——见 `docs/MR-EXECUTOR.md §11`。
+> 顺序只认 trace，`<!--step-->` 只做归组锚点。**教师录制 trace 走 `setTeacherTrace()`
+> 只作只读定序序列，不并入学生 journal**（`steps[].executed` 与守卫只认 `localRuns()`）
+> ——见 `docs/MR-EXECUTOR.md §11.4`。
 
 ## 环境配置（preset 六层，DESIGN §4）
 
@@ -162,7 +164,7 @@ HiveServer2 常只监听集群节点的 `localhost:10000`，本机（尤其 Wind
 
 ```
 lib/                   引擎实现（bin 与测试之外的全部源码都在这层）
-  index.js             引擎门面（parse / locate / run / replay / journalOf / traceOf / traceEntries / stepsOf / guardStep / traceLoad / replayTrace / runDocument / fillTodos / labReportOf / events）
+  index.js             引擎门面（parse / locate / run / replay / journalOf / traceOf / traceEntries / setTeacherTrace / teacherTraceOf / localRuns / stepsOf / guardStep / traceLoad / replayTrace / runDocument / fillTodos / labReportOf / events）
   journal.js           执行日志（章作用域 ▶ 序列；result.session.seq + journalOf 供宿主渲染）
   trace.js             trace sidecar 纯函数层（JSONL 序列化/校验/重演计划；文件 I/O 在门面）
   preset.js            preset 六层解析核心（tech/course 装订 + 三护栏，纯函数）

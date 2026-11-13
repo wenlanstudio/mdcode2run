@@ -206,7 +206,7 @@ Chapter（h1）
 
 重跑型手册（step3 改 a 后重跑 step2 看变化）：Run All 漏掉重跑所见的状态，Replay Trace 才忠实。
 
-**trace 住哪：sidecar，不进 md**。md 正文始终干净。trace 存 `lec3.md.trace`（同目录伴生；front-matter 最多放一句 `exec.trace:` 指针，指认位置而非替身——front-matter 是人写的声明，trace 是机器记的事实，生命周期相反，混放会让每次 ▶ 都回写 md）。老师跑通一遍→存 trace→随讲义分发；进不进 git 由老师定（进 = 复现可复核，不进 = 只当源码）。
+**trace 住哪：sidecar，不进 md**。md 正文始终干净。trace 存 `lec3.md.trace`（同目录伴生；front-matter 最多放一句 `exec.trace:` 指针，指认位置而非替身——front-matter 是人写的声明，trace 是机器记的事实，生命周期相反，混放会让每次 ▶ 都回写 md）。老师跑通一遍→存 trace→随讲义分发（发布物，学生端只作**只读定序序列**）；进不进 git 由老师定（进 = 复现可复核，不进 = 只当源码）。**学生的 `${docPath}.trace` 只记自己点过的 ▶，与教师发布物不是同一个文件**——见下面的双源分离。
 
 **trace 实现（v1 已落地）**：journal（内存）的持久化镜像，三层职责：
 
@@ -214,9 +214,12 @@ Chapter（h1）
 |---|---|---|
 | serialize / parse / plan | 纯函数：JSONL 序列化、加载校验（版本+文档归属，坏行计数不致命）、重演计划（hash 一致→run，变了→stale） | `trace.js`（零 I/O） |
 | journal.all / merge | 全视图导出、按 ch+n 判重合并（append-only，永不覆盖） | `journal.js` |
-| traceOf / traceLoad / replayTrace / traceEntries | 文件读写、`createEngine({tracePath})` 自动加载+自动追加、按录制序重演、扁平执行记录视图 | 引擎门面 |
+| traceOf / traceLoad / replayTrace / traceEntries | 文件读写、`createEngine({tracePath})` 自动加载+自动追加、按录制序重演、扁平执行记录视图（**学生自己的**） | 引擎门面 |
+| setTeacherTrace / teacherTraceOf / localRuns | 教师录制序列只读定序（不进 journal）、学生执行事实视图（MR-EXECUTOR §11.4 双源分离） | 引擎门面 |
 
 JSONL 格式：首行头 `{v:1, doc}`，之后每行一条 `{ch, n, family, line, hash, ok, ts, src}`——追加即写一行、git diff 友好、坏了只坏一行。`src` 标执行来源（run / replay / trace / document），重演产生的执行也记账（journal = 全部真实 ▶），宿主可按 src 过滤显示。
+
+**双源分离（P1，MR-EXECUTOR §11.4）**：`${docPath}.trace` 只存**学生自己的**执行记录；教师录制 trace 是发布物下发的只读定序序列，走 `setTeacherTrace()` 常驻内存，绝不 merge 进 journal、也不写 sidecar（学生端不按发布物头行的 `doc` 校验归属——教师机路径必然不同）。混用会让 `steps[].executed` 恒真、提前做守卫形态②恒拦。`traceLoad()` 只用于加载自己的执行记录。
 
 **P1 教学接线（2026-11-13）**：整份 mr-job 文档运行（`runDocument`）也记一条（`ch=-1`、
 `src=document`、`hash=整篇 md`），与章级 ▶ 共用同一条时间线；`planTrace` 对 document

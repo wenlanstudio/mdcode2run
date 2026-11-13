@@ -311,7 +311,7 @@ md / 目录
 | M4 | `asserts/*` + `RunReport` | **✅ 2026-11-13**（`observe.js` counters 解析——展示名/枚举名/组名三级键；`asserts/index.js` 四 kind：match-output 走 golden（exact/sorted-lines）、counter 阈值、check-file present/absent、static-rule pattern 禁 API；失败记录照收 stage="assert"，只报事实不算分；fm 侧 asserts 走 kv 串列表、golden 走嵌套映射，`\n/\t` 转义解码） |
 | M5 | 引擎接线 + 文览联调：体裁检测（`kind:"mr"`，管线自营块收口）+ `runDocument` 门面 + 文览 execService 桥/结果卡。~~languages/hadoop.js~~（M5 修订取消——体裁检测取代 lang 路由） | **M5a ✅ / M5b ✅ / M5c ✅（2026-11-13）**：a=引擎（fences isMrDoc/mrOwns + runDocument 门面 + 辖区收窄，mr-genre 7 项）；b=文览（execPanel「运行整份作业」+ RunReport 卡 + ipc run-document 通道 + mr 配置三路径，vue-tsc + 121 单测文件全绿）；c=CDP 真机验收（混合体块级收口/unit 0.4s/诊断回映「map 片段第 N 行」/断言 ✓✗/中文 i18n）+ 修 redirect：delete-pending 锁 → 每次运行独立沙箱（9c47951）并 UI 复验两次连跑均通过 |
 | M6 | `backend/yarn.js` + 结果卡 / 投屏 | 真集群环境门控 |
-| P1 | 教学接线**引擎侧**六项（§11）：trace 记账 / steps 按 trace 序 / todo 回填 / 提前做守卫 / 通过判定 / 骨架前置检查 | **✅ 2026-11-13**（五刀各自本地提交；全套回归 quick 26/26、完整 28/28 全绿；`lib/mr/{steps,todo,requires,guard}.js` + `traceEntries()` / `stepsOf()` / `guardStep()` / `fillTodos()` / `labReportOf()`）。文览侧执行面板（E3/E4）与文枢 `t_step_record` 未接 |
+| P1 | 教学接线**引擎侧**六项（§11）：trace 记账 / steps 按 trace 序 / todo 回填 / 提前做守卫 / 通过判定 / 骨架前置检查 | **✅ 2026-11-13 五刀 + 2026-11-14 第六刀（双源分离）**，各自本地提交；全套回归 quick 27/27、完整 29/29 全绿；`lib/mr/{steps,todo,requires,guard}.js` + `traceEntries()` / `setTeacherTrace()` / `localRuns()` / `stepsOf()` / `guardStep()` / `fillTodos()` / `labReportOf()`。文览侧执行面板（E3/E4）与文枢 `t_step_record` 未接 |
 
 M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料」保留。
 
@@ -335,14 +335,14 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
 
 ---
 
-## 11. 教学接线 P1（2026-11-13 引擎侧落地；文览侧 E3/E4 待接）
+## 11. 教学接线 P1（2026-11-13 引擎侧落地、11-14 补双源分离；文览侧 E3/E4 待接）
 
 判分链两端已定：**教师录制的 trace = 合法步骤序列**（可乱序可重复，如 ls→put→ls，
 也是「手册跑得通」的凭证）；**project 档 TODO 块回填学生工程代码、生成实验报告留存**
 （回填不参与判分——判分只对比结果，步步对比）。报告拼装、锁序展示、提交与算分归
 宿主 / 教学层，引擎只报事实。
 
-### 11.1 六项与落点（每刀独立本地提交，全套 `--quick` 回归）
+### 11.1 六项 + 双源分离（每刀独立本地提交，全套 `--quick` 回归）
 
 | # | 项 | 实现 | 门面 | 单测 |
 |---|---|---|---|---|
@@ -352,16 +352,20 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
 | 4 | 提前做守卫 | `mr/guard.js::checkAhead` | `guardStep()` | mr-guard 7 |
 | 5 | 通过判定 | `mr/guard.js::stepVerdict` | `guardStep().verdict` | 同上 |
 | 6 | 骨架依赖前置检查 | `mr/spec.js::normalizeRequires` + `mr/requires.js` | `runDocument` 前置 | mr-requires 8 |
+| 7 | **双源分离**（验收链修正，§11.4） | 教师序列只读定序、学生记录供事实；`mr/steps.js` / `mr/guard.js` 两源拆开 | `setTeacherTrace()` / `teacherTraceOf()` / `localRuns()` | mr-dual-source 14 |
 
 ### 11.2 顺序口径（最容易搞反的一条）
 
 - **教师录制 trace = 唯一顺序来源**；`<!--step-->` 只做步骤单元边界、`id`/`point`
   分值载体、断言与 TODO 块的归属锚点，**绝不定序**。`RunReport.steps` 的顺序来自
-  `traceEntries()`（ch+n 录制序），守卫的「第 i+1..n 步」也按这个序取后续。
+  `setTeacherTrace()` 装载的**只读教师序列**（ch+n 录制序；未注入时退回 `traceEntries()`
+  兼容旧行为），守卫的「第 i+1..n 步」也按这个序取后续。教师序列**不是**「做过」
+  的事实来源——见 §11.4。
 - trace 可乱序可重复：同一 step 的多次执行记进 `outputSummary.runs`，不复制成多条；
   trace 里未出现的 step 补位在数组尾部（`executed:false`）供教学层列灰锁。
-- `executed` 与守卫都只查「做过没有」的**事实**（存在性 / 执行记录），**不校验 hash、
-  不比对代码内容、不比对 md 文本**——学生版是派生剥离版，hash 必不匹配。
+- `executed` 与守卫都只查**学生本地执行记录**里「做过没有」的**事实**（存在性 /
+  执行记录），**不校验 hash、不比对代码内容、不比对 md 文本**——学生版是派生剥离版，
+  hash 必不匹配。
 - `src=document`（整份作业运行）进同一条时间线但 `planTrace` 标 skip：⏮ Replay Trace
   不该把整份作业当一块重演，也不该误计 stale。
 
@@ -375,9 +379,9 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
    body/method/class 档的 stage 片段块、mr 文档里的普通块都是学生**直接在块内填写、
    块内 ▶ 执行**（主引擎），`expect=` 核对，零新语法。报告 = 讲义 + 全部 TODO 块
    回填后的自包含 md，**仅留存不判分**。
-2. **mr trace 记账**：`runDocument` 落 journal/trace（失败同样记，「跑过」是事实）。
-   trace 三重身份：教师跑通凭证 / 学生按序执行的引导 / 「做过且做对」的凭据 /
-   提前做守卫的事实来源。
+2. **mr trace 记账**：`runDocument` 落**学生自己的** journal/trace（失败同样记，
+   「跑过」是事实）：是「做过且做对」的凭据与提前做守卫形态②的事实来源。
+   教师录制 trace 是另一路**只读定序序列**，不进 journal（§11.4）。
 3. **RunReport.steps**：按 `<!--step-->` 单元聚合（TEACHING-SPEC §3.1：断言归属最近
    step；分值载体 id/point），按 trace 序输出
    `{stepId, name, point, blockLines[], todoLines[], asserts[], executed, outputSummary}`
@@ -386,8 +390,9 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
 4. **提前做守卫**（提交第 i 步时查第 i+1..n 步是否已被做，不允许提前）：
    ① 工程里出现第 >i 步 TODO **明确声明**的类 → 诊断拦下；`file=` 型占位（无类名
    声明）与工程里未声明的额外类只标 `suspicious` 不拦（防抄强版被 helper 类误伤）。
-   ② 学生执行记录（本地 trace/journal）里出现第 >i 步块的执行 → 拦（只看存在，
-   不看成败）。与**锁序**互补：锁序往前看，守卫往后看。
+   ② **学生本地执行记录**（`localRuns()`，本地 journal/trace）里出现第 >i 步块的执行
+      → 拦（只看存在，不看成败）。教师录制序列绝不喂给形态②（§11.4）。与**锁序**
+      互补：锁序往前看，守卫往后看。
 5. **通过判定**（供教学层消费的事实组合）：一步断言全过 **且** 该步块有成功执行记录。
    返回 `{assertsTotal, assertsPassed, executed, passed, reasons}`，`passed` 只是参考布尔；
    无已归因断言时 `passed=false`（防手填代码不跑就交）。引擎不写 `t_step_record`。
@@ -397,3 +402,35 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
 
 锁序（前步通过才收下一步）与分值计算（+point / -failsPoint / 豁免 3 次 / 逾期重练）
 沿用 TEACHING-SPEC §四，由文枢按 `t_step_record` 执行——引擎不碰。
+
+### 11.4 双源分离（2026-11-14 第六刀，验收链阻断修正）
+
+**问题**：教师录制 trace 随发布物下发后若经 `traceLoad()` 合并进学生 journal，两个源
+就共用 `${docPath}.trace` 同一条时间线：
+
+| 后果 | 根因 |
+|---|---|
+| `steps[].executed` 恒真——教师每条都 `ok:true`，学生一步没跑步骤已全亮 | 旧 `mr/steps.js` 用同一批 entries 既定序又算「做过」 |
+| 守卫形态②恒拦——教师跑过后续块，学生提交任何一步都命中「提前做」 | 旧 `mr/guard.js` 把教师记录当学生执行事实 |
+
+**契约**：两个源各管一件事，绝不混。
+
+| 源 | 内容 | 只回答 | 存储 |
+|---|---|---|---|
+| `teacherTrace` | 教师录制序列（可乱序可重复） | 合法步骤序列 / 定序 / 「后续步骤」定义 | 只读内存，由 `setTeacherTrace()` 装载；**不写 journal、不落 sidecar、不参与 Replay Trace** |
+| `localRuns` | 学生自己的块级 ▶ 记录 | `executed` / `outputSummary` / 守卫形态② | journal + `${docPath}.trace`（`traceOf()` / `traceLoad()`） |
+
+- `setTeacherTrace(jsonl | entries)`：接受发布物 JSONL 或条目数组；**不按 sidecar 头行
+  `doc` 校验归属**（教师机与学生机文档绝对路径必然不同，归属由发布侧保证），版本不符
+  与坏首行仍拒；`null` 清除。也可 `createEngine({ teacherTrace })` 一次注入。
+- `teacherTraceOf()` 返回只读副本；`localRuns()` 过滤掉 `src=document` 的整份作业记账
+  （它不归属任何 step）。
+- `stepsOf()` / `guardStep()` / `runDocument().steps` 统一走 `stepSources()`；单次调用
+  可用 `opts.teacherTrace` / `opts.localRuns` 临时覆盖（离线回放 / 宿主注入），不改全局。
+- **兼容**：未注入教师序列时 `sequence` 与 `runs` 都退回 `traceEntries()`——旧宿主
+  （journal 里本来只有自己的执行记录）行为零变化。
+- **不是削弱守卫**：教师序列不参与形态②，但学生真做了后续块照样拦；
+  `test/mr-dual-source.test.js` 两条用例分别钉住「不误拦」与「仍会拦」。
+
+⚠ `traceLoad()` 是低阶接口，用于加载**自己的**执行记录；把教师 trace 走这条路径就
+退回上面的错误状态。发布物下发一律用 `setTeacherTrace()`。

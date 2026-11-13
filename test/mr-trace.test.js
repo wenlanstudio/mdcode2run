@@ -78,7 +78,8 @@ t("runDocument：连跑两次 = 两条新序号（append 不覆盖）", async ()
 t("traceEntries：扁平视图带 ch，按 ch+n 升序；文档级与章级混排", async () => {
   const { documentPath, engine } = mk()
   await engine.runDocument(BAD)
-  // 模拟教师录制的章级 ▶ 记录（走 traceLoad，与真实 sidecar 同一条路径）
+  // 模拟学生自己的章级 ▶ 记录（走 traceLoad，与真实 sidecar 同一条路径）。
+  // 教师录制序列是另一路只读定序源，走 setTeacherTrace()——见 mr-dual-source.test.js
   const jsonl = [
     JSON.stringify({ v: 1, doc: documentPath }),
     JSON.stringify({ ch: 12, n: 1, family: "shell", line: 20, hash: "h", ok: true, ts: 1, src: "run" }),

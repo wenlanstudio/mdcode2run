@@ -10,6 +10,15 @@ const os = require("os")
 const path = require("path")
 const { runDoc } = require("../lib/mr")
 
+/** 环境统一为 JDK 17 + Hadoop 3.1.3 后，validate 放行会一路跑到 done；
+ *  这里只验「validate 放行」，不再假设本机缺 JDK 停在 build。 */
+const assertValidated = r => {
+  assert.ok(!["spec", "collect", "scaffold", "validate"].includes(r.stage),
+    `validate 不该拦：stage=${r.stage} ${JSON.stringify(r.diagnostics)}`)
+  assert.ok(!r.diagnostics.some(d => d.kind === "validate"), JSON.stringify(r.diagnostics))
+  if (r.stage === "build") assert.ok(r.diagnostics.some(d => d.kind === "env"), "停在 build 只能是环境缺位")
+}
+
 let passed = 0
 const failures = []
 const pending = []
@@ -91,10 +100,9 @@ ${reduceCode}
 `
 
 ;(async () => {
-  t("合法 method 档：validate 通过（无 JDK 也到 build——validate 先于环境解析）", async () => {
+  t("合法 method 档：validate 通过（环境无关——validate 先于环境解析）", async () => {
     const r = await runDoc(docOf(MAP, REDUCE))
-    assert.strictEqual(r.stage, "build", JSON.stringify(r.diagnostics))
-    assert.ok(r.diagnostics.some(d => d.kind === "env"), "死因应是环境（本机无 JDK 配置时）而非校验")
+    assertValidated(r)
   })
 
   t("L2 陷阱一：漏 @Override → validate 点名（javac 会放行的错必须这里拦）", async () => {
