@@ -314,17 +314,23 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
 也是「手册跑得通」的凭证）；**project 档 TODO 块回填学生工程代码**，提交时生成实验
 报告。引擎侧 P1 五项（报告拼装、锁序展示、提交与算分归宿主/教学层）：
 
-1. **`todo` 角色**（project 档占位）：` ```java todo class=XxxMapper `（类名匹配，姓名
-   包名无关；也支持 `file=` 相对路径）——body/method/class 档的 stage 片段块本身就是
-   占位，无需 todo。▶ = **回填**：只读学生工程、按类名/路径定位，块内容替换为学生代码；
-   工程文件变更 → 块标 stale，再点刷新。
+1. **`todo` 角色**（**仅 project 档**）：` ```java todo class=XxxMapper ` 或
+   ` ```java todo class=XxxReducer method=reduce `（方法级：从文件抽取该方法，
+   轻量探针括号配对、失败回退整文件）；`class=` 类名匹配（姓名包名无关），也支持
+   `file=` 相对路径（平坦工程）。▶ = **回填**：只读学生工程、按类名/路径定位，块内容
+   替换为学生代码；工程文件变更 → 块标 stale，再点刷新。**其余块一律无 todo**——
+   body/method/class 档的 stage 片段块、mr 文档里的普通块（shell/java 基础/hive…）
+   都是学生**直接在块内填写、块内 ▶ 执行**（主引擎），`expect=` 核对，零新语法。
 2. **mr trace 记账**：`runDocument` 落 journal/trace（当前完全未记）。trace 三重身份：
    教师跑通凭证 / 学生按序执行的引导 / 「做过且做对」的凭据。
 3. **RunReport.steps**：按 `<!--step-->` 单元聚合（TEACHING-SPEC §3.1：断言归属最近
    step；分值载体 id/point），按 trace 序输出
    `{stepId, blockLines[], asserts[], executed, outputSummary}`——只报事实不算分。
-4. **未来代码守卫**：提交第 N 步时，工程里出现第 >N 步 TODO 声明的类 → 诊断拦下；
-   未在 TODO 声明的类标「可疑」不拦（宽松+提示，防抄强版被 helper 类误伤）。
+4. **未来代码守卫**（两种形态，引擎只做第一种）：提交第 N 步时——
+   ① 工程里出现第 >N 步 TODO 声明的类 → 诊断拦下；未声明的类标「可疑」不拦
+   （宽松+提示，防抄强版被 helper 类误伤）。
+   ② md 填充块（shell/java 等手填块）被提前填写 → **服务端**比对教师版拒收
+   （TEACHING-SPEC §四），引擎不参与。
 5. **通过判定**（供教学层消费的事实组合）：一步断言全过 **且** 该步块有成功执行记录。
 
 锁序（前步通过才收下一步）与分值计算（+point / -failsPoint / 豁免 3 次 / 逾期重练）
