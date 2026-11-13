@@ -4,7 +4,7 @@ mr-job:
   name: WordCount
   scaffold: project
   mode: local
-  projectDir: code/hadoop
+  projectDir: ../code
   mainClass: WordCountMain
   input: data/bigdata.txt
   output: out/wordcount
@@ -19,14 +19,17 @@ mr-job:
 
 # 词频统计（Maven 工程 · 姓名包名）
 
-学生工程在 `code/hadoop/`（Maven 结构），包名用自己的姓名拼音：
-`com.zhangsan.hadoop`。讲义写 `mainClass: WordCountMain`（**简名，不带包**）——包名人人不同，写全名就只对一个人
+学生工程就是课程目录下那一个 `code/`（Maven 结构，`pom.xml` / `src/main/java/…`
+直接在下），包名用自己的姓名拼音 `com.zhangsan.hadoop`。本讲义在 `doc/`，故写
+`projectDir: ../code`——基准是**讲义所在目录**，解析到同级 `code/`。讲义写
+`mainClass: WordCountMain`（**简名，不带包**）——包名人人不同，写全名就只对一个人
 成立；引擎按类名匹配并补上包名。同机残留多个包时会报「入口歧义」点名，不静默挑一个。
 
 ```text demo
 课程目录/
-├─ 1-1-实验-WordCount.md      ← 本讲义（判分器）
-└─ code/hadoop/               ← 学生工程（IDEA 打开；pom 归 IDE）
+├─ doc/
+│  └─ 1-1-实验-WordCount.md   ← 本讲义（判分器）；projectDir 基准在此
+└─ code/                      ← 单个 Maven 工程（IDEA 打开这一层；pom 归 IDE）
    └─ src/main/java/com/zhangsan/hadoop/
       ├─ WordCountMapper.java
       ├─ WordCountReducer.java

@@ -141,7 +141,7 @@ mdcode2run/
     combine: "reduce", input: "data/bigdata.txt", output: "out/wordcount",
     jar: "wc.jar", imports: [], classpath: "",
     mainClass: "",               // 仅 project 档；可省——validate 主类探测（§5 L4）
-    projectDir: ""               // 仅 project 档必填：学生工程目录（相对文档目录，目录外置）
+    projectDir: ""               // 仅 project 档必填：相对讲义目录；新布局 md 在 doc/ ⇒ "../code"
   },
   sources:  [ { role: "map", code: "...", file?: "src/WordCountMapper.java" } ],
   fixtures: [ { path: "data/bigdata.txt", content: "..." } ],
@@ -154,7 +154,11 @@ mdcode2run/
 `spec.js` 负责把旧的 `mr-job:` front-matter 与 TEACHING-SPEC 的载荷围栏**归一成同一份 JobSpec**；
 未知键一律报 problem，不静默忽略（沿用 mrjob 的无歧义原则）。fm 顶层的 `scaffold:` / `mode:`
 直通档位与后端（缺省 body/local——旧讲义零迁移）；`job.projectDir` 声明学生工程目录
-（project 档目录外置，2026-11-13 裁决：工程不进 md）。
+（project 档目录外置，2026-11-13 裁决：工程不进 md）。**基准是讲义所在目录 `docDir`**：
+课程工作区新布局里讲义在 `{course}/doc/`、工程是同级那一个 `{course}/code/`，故写
+`projectDir: ../code`（`lib/mr/index.js` 的 `path.resolve(docDir, projectDir)`）；
+`fillTodos()` / `checkRequires()` 共用该基准。注意 `requires: [file=…]` 的基准是
+**工程目录**（写 `file=pom.xml`），两者别混。
 
 `types` 按 scaffold 定必填集：body/method **必填**——骨架生成的依据与签名校验的基准，学生
 片段里没有类型信息可推断；class 档类型已在学生代码里，可回读弱化为可选；project 档不收。
@@ -215,7 +219,7 @@ mdcode2run/
 | `body` | ` ```java map ` 等方法体语句 | `skeleton.js` 生成类壳 + 签名 + import + Driver，片段嵌入方法体 | 片段必需且唯一、`types` 形状、角色冲突 | 逐行完整 |
 | `method` | 完整 `protected void map(...)` | 生成类壳 + import + Driver，整段方法嵌入类体 | 方法名、形参类型与 `types` 一致、返回 `void`、**`@Override` 必须存在** | 方法级 |
 | `class` | 完整 `public class XxxMapper extends Mapper<...>` | 校验形状，可选补 import，生成 Driver | 类名 = `{name}Mapper` / `{name}Reducer`、`extends`、泛型四元组、禁 `package` | 文件级 |
-| `project` | 完整工程（含 Driver），**目录外置**：`projectDir` 指文档旁目录，工程不进 md | **零织入**：collectProjectDir 收 .java，文件按相对路径原样落 src/ | 主类存在（探测或 `mainClass` 显式）、路径不逃逸、输入/输出由 argv 传入 | 无（javac 诊断即学生行号，不经 remap） |
+| `project` | 完整工程（含 Driver），**目录外置**：`projectDir` 相对讲义目录（新布局写 `../code`），工程不进 md | **零织入**：collectProjectDir 收 .java，文件按相对路径原样落 src/ | 主类存在（探测或 `mainClass` 显式）、路径不逃逸、输入/输出由 argv 传入 | 无（javac 诊断即学生行号，不经 remap） |
 
 三个必须写进校验器的坑：
 
@@ -278,9 +282,12 @@ md / 目录
 
 - 讲义带 `mr-job:` 段 → 体裁 `kind:"mr"`（fences.js 检测）：块级 ▶ 只对管线自营块收口，
   整份作业走 `runDocument()`；普通 bash/java 块照旧走块级 `run()`（M5 修订，见 §2）。
-- 运行沙箱 = 讲义目录 `.mdjob/r-<时间戳>-<随机>/`（每次运行全新，§7）；学生工程在
-  `{projectsRoot}/{course}/code/{工程名}/`（D11/D12 布局，见 `course-workspace-design.md`），
-  讲义 `projectDir: code/{工程名}` 相对解析——教学层零改动。
+- 运行沙箱 = 讲义目录 `.mdjob/r-<时间戳>-<随机>/`（每次运行全新，§7）；学生工程是
+  `{projectsRoot}/{course}/code/` 这**一个** Maven 工程（`code/` 下直接放 `pom.xml` /
+  `src/main/java/…`，不再按工程名分目录；D12 2026-11-13 修订，见
+  `course-workspace-design.md`）。讲义在 `{course}/doc/`，故 `projectDir: ../code`
+  相对讲义目录解析——教学层零改动。单一工程才能让实验 1 建的骨架在实验 2+ 被
+  `requires` 精确检查到。
 - `judge=local`（机房实训 purpose=2）→ 按 `t_step_record` 申报；服务端只收 RunReport 摘要与
   限长证据，**不跑学生代码**。
 - 结果卡回填 / 「映 · 览」投屏 / ws 实时反馈由宿主消费 RunReport；执行器不碰 DOM（引擎铁律）。

@@ -108,6 +108,22 @@ t("project 档：projectDir 必填、mainClass 可省（探测）；骨架词汇
   assert.ok(declared.ok && declared.spec.job.mainClass === "com.x.Main")
   const absDir = normalizeJobSpec({ id: "p", scaffold: "project", job: { projectDir: "D:/x/s", input: "d", output: "o" } })
   assert.ok(!absDir.ok && absDir.problems.some(p => p.includes("相对路径")))
+  // 课程工作区新布局：讲义在 doc/、工程是同级 code/ ⇒ 单层 ../ 放行，多层/夹带/绝对仍拒
+  for (const pd of ["../code", "..\\code"]) {
+    const r = normalizeJobSpec({ id: "p", scaffold: "project", job: { projectDir: pd, input: "d", output: "o" } })
+    assert.ok(r.ok, `${pd}: ${JSON.stringify(r.problems)}`)
+    assert.equal(r.spec.job.projectDir, pd)
+  }
+  for (const bad of ["../../etc", "../code/../../x", "D:/x/s", "/abs/code", "..", "../"]) {
+    const r = normalizeJobSpec({ id: "p", scaffold: "project", job: { projectDir: bad, input: "d", output: "o" } })
+    assert.ok(!r.ok, `projectDir 应拒：${bad}`)
+  }
+  const badReq = normalizeJobSpec({
+    id: "p", scaffold: "project",
+    job: { projectDir: "../code", input: "d", output: "o" },
+    requires: ["file=../pom.xml"],
+  })
+  assert.ok(!badReq.ok && badReq.problems.some(p => p.includes("工程内相对路径")))
   const stray = normalizeJobSpec({ ...BODY(), job: { ...BODY().job, projectDir: "s" } })
   assert.ok(!stray.ok && stray.problems.some(p => p.includes("projectDir 仅 project 档")))
 })

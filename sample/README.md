@@ -25,7 +25,7 @@
 | `ready/wordcount.md` | 方法体 + `imports` | 可直接运行版（含教师附注与 `run.cmd`） |
 | `class-wordcount.md` | **完整类**（`scaffold: class`） | 贴完整 Mapper/Reducer 类，驱动由骨架生成 |
 | `class-wordcount-driver.md` | 完整类 + `java driver` 片段 | 另教驱动本身（片段 = main 方法体） |
-| `project-wordcount/` | **完整工程**（`scaffold: project`） | Maven + 姓名包名（`code/hadoop`，`com.zhangsan.hadoop`）；讲义 `mainClass` 简名；仅 local 模式 |
+| `project-wordcount/` | **完整工程**（`scaffold: project`） | Maven + 姓名包名：`doc/` 放讲义、`code/` 本身即工程（`projectDir: ../code`，`com.zhangsan.hadoop`）；讲义 `mainClass` 简名；仅 local 模式 |
 
 自测走 `npm run test:mrjob`；mr 标本以 `mode: unit` 在文览「运行整份作业」里可秒跑。
 
