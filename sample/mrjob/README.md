@@ -17,6 +17,7 @@ body/method/class/project × 两后端 unit/local，本目录只剩标本与行�
 | `ready/wordcount.md` | body | 可直接运行版（教师附注 + `run.cmd`） |
 | `class-wordcount.md` | class | 完整 Mapper/Reducer 类，驱动由骨架生成 |
 | `class-wordcount-driver.md` | class | 同上 + `java driver` 片段教驱动本身 |
+| `project-wordcount/` | project | 工程外置（`student-src/`），讲义只写题面/输入/断言；仅 local 模式 |
 
 ## 快速开始
 
