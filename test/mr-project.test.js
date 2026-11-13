@@ -105,7 +105,11 @@ public class WordCountMain {
 const setup = ({ mainLine = "  mainClass: WordCountMain\n", files = STUDENT } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrx-proj-"))
   fs.mkdirSync(path.join(dir, "student-src"))
-  for (const [name, code] of Object.entries(files)) fs.writeFileSync(path.join(dir, "student-src", name), code)
+  for (const [name, code] of Object.entries(files)) {
+    const target = path.join(dir, "student-src", name)
+    fs.mkdirSync(path.dirname(target), { recursive: true })   // 带包路径的夹具（com/x/y/Z.java）
+    fs.writeFileSync(target, code)
+  }
   fs.mkdirSync(path.join(dir, "data"))
   fs.writeFileSync(path.join(dir, "data", "bigdata.txt"), "a\na b\na b c\n")
   const md = `---
@@ -149,6 +153,29 @@ a b c
     const r = await runDoc(fs.readFileSync(md, "utf8"), { docDir: dir })
     assert.strictEqual(r.stage, "validate")
     assert.ok(r.diagnostics.some(d => d.message.includes("不在工程里")), JSON.stringify(r.diagnostics))
+  })
+
+  // 姓名包名场景：讲义写简名（WordCountMain）全班通用；多包并存时点名歧义不静默挑。
+  t("简名 mainClass：带 package 的工程按类名匹配并补全包名（单包通过）", async () => {
+    const pkg = "com.zhangsan.hadoop"
+    const prefixed = Object.fromEntries(
+      Object.entries(STUDENT).map(([n, code]) => [n, `package ${pkg};\n\n${code}`])
+    )
+    const { md, dir } = setup({ mainLine: "  mainClass: WordCountMain\n", files: prefixed })
+    const r = await runDoc(fs.readFileSync(md, "utf8"), { docDir: dir })
+    assert.strictEqual(r.stage, "build", JSON.stringify(r.diagnostics))
+    assert.ok(r.diagnostics.some(d => d.kind === "env"), "死因应是环境（无 JDK 配置）而非校验")
+  })
+
+  t("简名 mainClass：同机残留两个包 → 歧义点名（不静默挑一个）", async () => {
+    const mk = pkg => Object.fromEntries(
+      Object.entries(STUDENT).map(([n, code]) => [`${pkg.replaceAll(".", "/")}/${n}`, `package ${pkg};\n\n${code}`])
+    )
+    const files = { ...mk("com.zhangsan.hadoop"), ...mk("com.lisi.hadoop") }
+    const { md, dir } = setup({ mainLine: "  mainClass: WordCountMain\n", files })
+    const r = await runDoc(fs.readFileSync(md, "utf8"), { docDir: dir })
+    assert.strictEqual(r.stage, "validate")
+    assert.ok(r.diagnostics.some(d => d.message.includes("入口歧义") && d.message.includes("com.lisi.hadoop.WordCountMain")), JSON.stringify(r.diagnostics))
   })
 
   t("目录缺失：projectDir 指向不存在目录 → collect 拦", async () => {
