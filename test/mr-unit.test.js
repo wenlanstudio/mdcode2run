@@ -187,6 +187,16 @@ public class WordCountReducer extends Reducer<Text, IntWritable, Text, IntWritab
       assert.ok(/a\t3/.test(part) && /b\t2/.test(part) && /c\t1/.test(part), part)
     })
 
+    await t("unit：class 档省 types（从 extends 泛型回读）→ 照跑 a/3 b/2 c/1", async () => {
+      const noTypes = CLASS_DOC.replace(/  types:\n    in: LongWritable, Text\n    map-out: Text, IntWritable\n    out: Text, IntWritable\n/, "")
+      assert.ok(!noTypes.includes("types:"), "夹具应已删掉 types")
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrx-unit-"))
+      const r = await runDoc(noTypes, { docDir: dir, hadoopHome: HADOOP_DEFAULT, timeoutMs: 120000 })
+      assert.strictEqual(r.ok, true, `失败：${JSON.stringify(r.diagnostics)}\n${(r.job?.stderr || "").slice(-900)}`)
+      const part = fs.readFileSync(path.join(r.artifacts.output, "part-r-00000"), "utf8")
+      assert.ok(/a\t3/.test(part) && /b\t2/.test(part) && /c\t1/.test(part), part)
+    })
+
     await t("project 档 + unit → 如实报无 stub 可织", async () => {
       const md = `---\nmr-job:\n  name: Mini\n  scaffold: project\n  mode: unit\n  projectDir: student-src\n  input: d.txt\n  output: o\n---\n`
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrx-unit-"))
