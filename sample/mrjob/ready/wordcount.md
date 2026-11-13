@@ -118,13 +118,15 @@ cat out/wordcount/part-r-00000
 
 ## 九、本机运行（教师附注）
 
-本机环境：JDK 1.8.0_471；客户端 jar 在 Hadoop 3.1.3；winutils 与 hadoop.dll 在 Hadoop 3.1.0。由于 `HADOOP_HOME` 指向只有 `bin` 的 3.1.0，执行器在那里找不到 `share/hadoop`，**必须显式把 3.1.3 告诉它**：
+本机环境（2026-11-14 起统一为**单基线**）：JDK 17 + Hadoop 3.1.3，`HADOOP_HOME` 固定指向
+`D:\bigdata\hadoop\hadoop-3.1.3`。这份发行版自带 `bin/winutils.exe` / `hadoop.dll` 与完整
+`share/hadoop`，不再需要第二个 winutils 工具包，也不再需要 `MDX_*` 覆盖。直接跑：
 
 ```bash demo
-MDX_HADOOP_HOME='D:\bigdata\hadoop\hadoop-3.1.3' node ../cli.js wordcount.md run
+node ../cli.js wordcount.md run
 ```
 
-Windows 下也可以直接双击同目录的 `run.cmd`。每次运行在 `ready/.mdjob/r-<时间戳>-<随机>/` 开全新沙箱（旧目录自动回收、保留最近 3 个）：
+Windows 下也可以直接双击同目录的 `run.cmd`（脚本内钉死了这两条基线，系统环境变量尚未刷新时用它）。每次运行在 `ready/.mdjob/r-<时间戳>-<随机>/` 开全新沙箱（旧目录自动回收、保留最近 3 个）：
 
 ```text demo
 .mdjob/r-*/src/*.java                织入生成的三个源文件
@@ -133,6 +135,8 @@ Windows 下也可以直接双击同目录的 `run.cmd`。每次运行在 `ready/
 .mdjob/r-*/out/wordcount/part-r-00000  结果文件
 ```
 
-换机器时把 `run.cmd` 里的 `MDX_HADOOP_HOME` 改成自己的完整发行版目录即可；若 `HADOOP_HOME` 本身就指向完整发行版，可完全不设这个变量。原生层（winutils）由 `HADOOP_HOME` 或 `MDX_WINUTILS_HOME` 自动解析，无需额外指定。
+换机器时改 `run.cmd` 里的 `JAVA_HOME` / `HADOOP_HOME` 两行即可。引擎按
+`MDX_JDK_HOME → JAVA_HOME` 找 JDK、`MDX_HADOOP_HOME → HADOOP_HOME` 找完整发行版，
+原生层在同一发行版的 `bin/` 里自动命中，无需 `MDX_WINUTILS_HOME`。
 
 > 说明：本文只使用 mrjob 协议（front-matter `mr-job:` 段，加上 `java map`、`java reduce`、`file=` 围栏）。教学判分用的 `step`、`check-file`、`match-output` 等指令属于另一套 TEACHING-SPEC 语法，当前原型不解析，请勿混入本文。

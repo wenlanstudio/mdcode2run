@@ -29,17 +29,18 @@ node cli.js wordcount.md run     # 全管线：本地提交，输出 part-r-0000
 node test.js                     # 全量测试（MDX_MRRUN=1 附带真实提交）
 ```
 
-环境约定（全部可用环境变量覆盖，与本机已验证组合一致）：
+环境约定（2026-11-14 起**单基线**，全部可用环境变量覆盖）：
 
 | 角色 | 解析 | 本机值 |
 |---|---|---|
-| 编译/运行 JDK | `MDX_JDK_HOME` → `JAVA_HOME` | `D:\Program Files\Java\jdk1.8.0_471` |
-| 客户端 jar | `MDX_HADOOP_HOME`（须含 `share/hadoop`） | `D:\bigdata\hadoop\hadoop-3.1.3` |
-| 原生层（winutils/hadoop.dll） | `MDX_WINUTILS_HOME` → `HADOOP_HOME` | `D:\bigdata\hadoop\hadoop-3.1.0` |
+| 编译/运行 JDK | `MDX_JDK_HOME` → `JAVA_HOME` | `D:\Program Files\Java\jdk-17.0.20.1` |
+| 客户端 jar | `MDX_HADOOP_HOME` → `HADOOP_HOME`（须含 `share/hadoop`） | `D:\bigdata\hadoop\hadoop-3.1.3` |
+| 原生层（winutils/hadoop.dll） | `MDX_WINUTILS_HOME` → `HADOOP_HOME` → jar 目录 | 同上，`hadoop-3.1.3\bin` |
 
-jar 与原生层是**两个目录**：课程机常见组合就是「3.1.0 的 winutils 工具包 + 3.1.3 的
-发行版 jar」。注意 3.1.3 发行版自带的那颗 hadoop.dll 在本机不可用（原生 access 探针
-失败），原生层必须用 3.1.0 的——引擎按 winutils 存在性自动解析。
+JDK 17 与 Hadoop 3.1.3 各只有一份；3.1.3 自带 `winutils.exe` / `hadoop.dll`，
+jar 与原生层**同一个目录**，不再需要第二个 winutils 工具包。`MDX_*` 只作换机器或
+宿主进程尚未刷新 `JAVA_HOME`/`HADOOP_HOME` 时的 override；`ready/run.cmd` 已在脚本内
+钉死这两条基线，直接双击即可跑。
 
 ## 协议
 

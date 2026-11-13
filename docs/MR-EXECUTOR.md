@@ -92,7 +92,7 @@ mdcode2run/
 │     │  ├─ index.js             # 按 scaffold 选校验器
 │     │  ├─ signature.js         # L2：方法名 / 形参类型 / @Override
 │     │  └─ class-shape.js       # L3：类名 / extends / 泛型；L4：主类探测
-│     ├─ env.js                  # 双 JDK、jar 与 winutils 分离、空格路径、hermetic conf
+│     ├─ env.js                  # 单基线环境解析、空格路径、hermetic conf
 │     ├─ workdir.js              # .mdjob/ 沙箱、清理、进程树 kill
 │     ├─ build.js                # javac / jar，classpath 白名单
 │     ├─ backend/
@@ -258,10 +258,14 @@ md / 目录
 
 `env.js` 收拢 `sample/mrjob/run.js` 里已验证的全部 Windows 适配，不要在别的模块里重写：
 
-- **双 JDK 并存**：`code-exec.java.JAVA_HOME`（JDK17，jshell 代码块）与 `MDX_JDK_HOME`/`JAVA_HOME`
-  （JDK8，Hadoop 3.1.x 编译提交）各读各的，互不覆盖。
-- **jar 与原生层分离**：`MDX_HADOOP_HOME` → 3.1.3 `share/hadoop` 全集；
-  `MDX_WINUTILS_HOME`/`HADOOP_HOME` → 3.1.0 的 winutils.exe / hadoop.dll（3.1.3 自带那颗本机不可用）。
+- **单一基线（2026-11-14 用户裁决）**：JDK 17 + Hadoop 3.1.3，`HADOOP_HOME` 固定指
+  `D:\bigdata\hadoop\hadoop-3.1.3`；这份发行版自带 `bin/winutils.exe` / `hadoop.dll`
+  与完整 `share/hadoop`，**不再维护两个 JDK、两个 Hadoop**，也不再需要
+  `MDX_WINUTILS_HOME`。`jdkOf` 读 `MDX_JDK_HOME → JAVA_HOME`，`hadoopHomeOf` 读
+  `MDX_HADOOP_HOME → HADOOP_HOME`，`nativeHomeOf` 在 3.1.3 的 bin 里直接命中 winutils。
+  三个 `MDX_*` 只留作宿主 override / 换机器时的逃生口，日常不设。
+- **环境变量刷新**：Windows 改 `JAVA_HOME` / `HADOOP_HOME` 后，已启动的进程仍读到旧值；
+  标本 `ready/run.cmd` 在脚本内钉死单基线，可直接跑，不必重启宿主。
 - **空格路径**：子进程环境里改写为无空格运行时路径，不改机器全局。
 - **hermetic 配置**：`hadoop.tmp.dir` / staging / local 全部钉进带盘符的作业目录，
   必须写 `core-site.xml` 前置进 classpath（`-D` 对 Hadoop 配置键无效）。
