@@ -214,9 +214,16 @@ Chapter（h1）
 |---|---|---|
 | serialize / parse / plan | 纯函数：JSONL 序列化、加载校验（版本+文档归属，坏行计数不致命）、重演计划（hash 一致→run，变了→stale） | `trace.js`（零 I/O） |
 | journal.all / merge | 全视图导出、按 ch+n 判重合并（append-only，永不覆盖） | `journal.js` |
-| traceOf / traceLoad / replayTrace | 文件读写、`createEngine({tracePath})` 自动加载+自动追加、按录制序重演 | 引擎门面 |
+| traceOf / traceLoad / replayTrace / traceEntries | 文件读写、`createEngine({tracePath})` 自动加载+自动追加、按录制序重演、扁平执行记录视图 | 引擎门面 |
 
-JSONL 格式：首行头 `{v:1, doc}`，之后每行一条 `{ch, n, family, line, hash, ok, ts, src}`——追加即写一行、git diff 友好、坏了只坏一行。`src` 标执行来源（run/replay/trace），重演产生的执行也记账（journal = 全部真实 ▶），宿主可按 src 过滤显示。
+JSONL 格式：首行头 `{v:1, doc}`，之后每行一条 `{ch, n, family, line, hash, ok, ts, src}`——追加即写一行、git diff 友好、坏了只坏一行。`src` 标执行来源（run / replay / trace / document），重演产生的执行也记账（journal = 全部真实 ▶），宿主可按 src 过滤显示。
+
+**P1 教学接线（2026-11-13）**：整份 mr-job 文档运行（`runDocument`）也记一条（`ch=-1`、
+`src=document`、`hash=整篇 md`），与章级 ▶ 共用同一条时间线；`planTrace` 对 document
+标 `skip`——⏮ Replay Trace 不该把整份作业当一块重演，也不该误计 stale。门面新增
+`traceEntries()`：扁平 `[{ch, ...entry}]` 按 ch+n **录制序**（不是墙钟时间线，真时间线按
+`ts` 重排），供 `RunReport.steps`、提前做守卫形态②与通过判定读事实。教学层的步骤顺序
+仍以教师录制 trace 为准，见 `docs/MR-EXECUTOR.md §11`。
 
 **Replay Trace 语义**：逐条定位当前 md 的块，hash 一致照跑、变了标 stale 跳过（`onMismatch:"stop"` 改中止——默认宽容：老师微调讲义后重演，「还能跑的都跑，变了的告诉我」）；首次执行失败即停（失败后状态已分叉，续跑是假复现）；章边界无需显式重建（会话身份含章行号，跨章天然换会话）。**单写者**：一个 trace 文件同一时刻归一个 engine 实例。
 

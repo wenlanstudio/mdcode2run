@@ -107,7 +107,11 @@ mdcode2run/
 │     │  ├─ counter.js          # counter 断言
 │     │  ├─ check-file.js        # 产物存在性
 │     │  └─ static-rule.js       # 禁用 API 等（check-code 降级到此）
-│     └─ report.js               # RunReport 构造 + 诊断分类
+│     ├─ steps.js               # P1：step 单元归组（不定序）+ 按 trace 序聚 RunReport.steps
+│     ├─ todo.js                # P1：TODO 占位回填 + 实验报告拼装（仅 project 档）
+│     ├─ requires.js            # P1：骨架依赖前置检查（class= / file=）
+│     ├─ guard.js               # P1：提前做守卫两形态 + 通过判定事实组合
+│     └─ report.js              # RunReport 构造 + 诊断分类
 ├─ sample/mrjob/                # 降级为「L1 标本 + 回归语料」
 │  ├─ cli.js                    # 改薄壳：调 lib/mr.execute()
 │  └─ test.js                   # 保留为 M1 的行为回归
@@ -181,14 +185,25 @@ mdcode2run/
   diagnostics: [ { level, kind, message, file?, line?, studentLine? } ],
   asserts: [ { kind, passed, expected, actual } ],
   job: { counters, durationMs, outputFiles, bytes, code, stdout, stderr },
-  artifacts: { workdir, sources, jar, output }
+  artifacts: { workdir, sources, jar, output },
+  steps: [ {                       // P1：按教师录制 trace 序，不按 `<!--step-->` 文档序
+    stepId, name, point, blockLines[], todoLines[], asserts[],
+    executed, outputSummary: { runs, okCount, lastTs }
+  } ]
 }
 ```
 
 `job` 的 `code/stdout/stderr` 是 local 后端的进程观测（cli 要用），M4 observe 收口时
 与 counters 一并规范化；`counters` 在 M1 恒为 `{}`。
 
-**只报事实，不算分**。`score` / `step.point` / 竞答公式全归教学层（TEACHING-SPEC §四）。
+`steps` 由门面在 `runDocument` 返回前合成（读 `traceEntries()` + `parseSteps(md)`）：
+顺序只来自教师录制 trace，同一 step 重复执行记进 `runs` 不复制成两条，trace 里还没
+出现的 step 补位在尾部（`executed:false`）供教学层列灰锁。`executed` 只查有没有
+`ok:true` 的执行记录，**不校验 hash / 不比对源码**（学生版是派生剥离版）。
+`step.point` 是讲义里的分值载体，不是得分；`asserts[]` 的 step 归因由宿主传
+`assertsByStep`，fm asserts 没有正文行号时一律留在报告顶层，绝不按位置硬分配。
+
+**只报事实，不算分**。`score` / 得分 / 竞答公式全归教学层（TEACHING-SPEC §四）。
 任何阶段失败都返回 RunReport（用 `stage` 指明死在哪），不抛异常——与引擎「失败走契约」铁律一致。
 
 ---
@@ -285,6 +300,7 @@ md / 目录
 | M4 | `asserts/*` + `RunReport` | **✅ 2026-11-13**（`observe.js` counters 解析——展示名/枚举名/组名三级键；`asserts/index.js` 四 kind：match-output 走 golden（exact/sorted-lines）、counter 阈值、check-file present/absent、static-rule pattern 禁 API；失败记录照收 stage="assert"，只报事实不算分；fm 侧 asserts 走 kv 串列表、golden 走嵌套映射，`\n/\t` 转义解码） |
 | M5 | 引擎接线 + 文览联调：体裁检测（`kind:"mr"`，管线自营块收口）+ `runDocument` 门面 + 文览 execService 桥/结果卡。~~languages/hadoop.js~~（M5 修订取消——体裁检测取代 lang 路由） | **M5a ✅ / M5b ✅ / M5c ✅（2026-11-13）**：a=引擎（fences isMrDoc/mrOwns + runDocument 门面 + 辖区收窄，mr-genre 7 项）；b=文览（execPanel「运行整份作业」+ RunReport 卡 + ipc run-document 通道 + mr 配置三路径，vue-tsc + 121 单测文件全绿）；c=CDP 真机验收（混合体块级收口/unit 0.4s/诊断回映「map 片段第 N 行」/断言 ✓✗/中文 i18n）+ 修 redirect：delete-pending 锁 → 每次运行独立沙箱（9c47951）并 UI 复验两次连跑均通过 |
 | M6 | `backend/yarn.js` + 结果卡 / 投屏 | 真集群环境门控 |
+| P1 | 教学接线**引擎侧**六项（§11）：trace 记账 / steps 按 trace 序 / todo 回填 / 提前做守卫 / 通过判定 / 骨架前置检查 | **✅ 2026-11-13**（五刀各自本地提交；全套回归 quick 26/26、完整 28/28 全绿；`lib/mr/{steps,todo,requires,guard}.js` + `traceEntries()` / `stepsOf()` / `guardStep()` / `fillTodos()` / `labReportOf()`）。文览侧执行面板（E3/E4）与文枢 `t_step_record` 未接 |
 
 M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料」保留。
 
@@ -308,35 +324,65 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
 
 ---
 
-## 11. 教学接线 P1（2026-11-13 设计定稿，未实现）
+## 11. 教学接线 P1（2026-11-13 引擎侧落地；文览侧 E3/E4 待接）
 
 判分链两端已定：**教师录制的 trace = 合法步骤序列**（可乱序可重复，如 ls→put→ls，
 也是「手册跑得通」的凭证）；**project 档 TODO 块回填学生工程代码、生成实验报告留存**
-（回填不参与判分——判分只对比结果，步步对比）。引擎侧 P1 六项（报告拼装、锁序展示、
-提交与算分归宿主/教学层）：
+（回填不参与判分——判分只对比结果，步步对比）。报告拼装、锁序展示、提交与算分归
+宿主 / 教学层，引擎只报事实。
+
+### 11.1 六项与落点（每刀独立本地提交，全套 `--quick` 回归）
+
+| # | 项 | 实现 | 门面 | 单测 |
+|---|---|---|---|---|
+| 1 | `todo` 角色（仅 project 档） | `fences.js` role=todo 专用词表 + `mr/todo.js` | `fillTodos()` / `labReportOf()` | mr-todo 10 |
+| 2 | mr trace 记账 | `index.js::recordDocumentRun`（章键 -1 / `src=document`）+ `trace.js` 白名单 + `planTrace` skip | `traceEntries()` / `traceOf()` | mr-trace 7 + trace +2 |
+| 3 | `RunReport.steps` 按 trace 序 | `mr/steps.js`（`parseSteps` 只归组、`stepsFromTrace` 定序） | `stepsOf()` / `report.steps` | mr-steps 7 |
+| 4 | 提前做守卫 | `mr/guard.js::checkAhead` | `guardStep()` | mr-guard 7 |
+| 5 | 通过判定 | `mr/guard.js::stepVerdict` | `guardStep().verdict` | 同上 |
+| 6 | 骨架依赖前置检查 | `mr/spec.js::normalizeRequires` + `mr/requires.js` | `runDocument` 前置 | mr-requires 8 |
+
+### 11.2 顺序口径（最容易搞反的一条）
+
+- **教师录制 trace = 唯一顺序来源**；`<!--step-->` 只做步骤单元边界、`id`/`point`
+  分值载体、断言与 TODO 块的归属锚点，**绝不定序**。`RunReport.steps` 的顺序来自
+  `traceEntries()`（ch+n 录制序），守卫的「第 i+1..n 步」也按这个序取后续。
+- trace 可乱序可重复：同一 step 的多次执行记进 `outputSummary.runs`，不复制成多条；
+  trace 里未出现的 step 补位在数组尾部（`executed:false`）供教学层列灰锁。
+- `executed` 与守卫都只查「做过没有」的**事实**（存在性 / 执行记录），**不校验 hash、
+  不比对代码内容、不比对 md 文本**——学生版是派生剥离版，hash 必不匹配。
+- `src=document`（整份作业运行）进同一条时间线但 `planTrace` 标 skip：⏮ Replay Trace
+  不该把整份作业当一块重演，也不该误计 stale。
+
+### 11.3 六项契约
 
 1. **`todo` 角色**（**仅 project 档**）：` ```java todo class=XxxMapper ` 或
-   ` ```java todo class=XxxReducer method=reduce `（方法级：从文件抽取该方法，
-   轻量探针括号配对、失败回退整文件）；`class=` 类名匹配（姓名包名无关），也支持
-   `file=` 相对路径（平坦工程）。▶ = **回填**：只读学生工程、按类名/路径定位，块内容
-   替换为学生代码；工程文件变更 → 块标 stale，再点刷新。**其余块一律无 todo**——
-   body/method/class 档的 stage 片段块、mr 文档里的普通块（shell/java 基础/hive…）
-   都是学生**直接在块内填写、块内 ▶ 执行**（主引擎），`expect=` 核对，零新语法。
-2. **mr trace 记账**：`runDocument` 落 journal/trace（当前完全未记）。trace 三重身份：
-   教师跑通凭证 / 学生按序执行的引导 / 「做过且做对」的凭据 / 提前做守卫的事实来源。
+   ` ```java todo class=XxxReducer method=reduce `（方法级：括号配对探针抽取，
+   失败回退整文件）；`class=` 类名匹配（姓名包名无关），也支持 `file=` 相对路径。
+   ▶ = **回填**：只读学生工程、按类名/路径定位，块内容替换为学生代码；
+   `fills[].sourceHash` 与上次回填比对即「工程变更标 stale」。**其余块一律无 todo**——
+   body/method/class 档的 stage 片段块、mr 文档里的普通块都是学生**直接在块内填写、
+   块内 ▶ 执行**（主引擎），`expect=` 核对，零新语法。报告 = 讲义 + 全部 TODO 块
+   回填后的自包含 md，**仅留存不判分**。
+2. **mr trace 记账**：`runDocument` 落 journal/trace（失败同样记，「跑过」是事实）。
+   trace 三重身份：教师跑通凭证 / 学生按序执行的引导 / 「做过且做对」的凭据 /
+   提前做守卫的事实来源。
 3. **RunReport.steps**：按 `<!--step-->` 单元聚合（TEACHING-SPEC §3.1：断言归属最近
    step；分值载体 id/point），按 trace 序输出
-   `{stepId, blockLines[], asserts[], executed, outputSummary}`——只报事实不算分。
+   `{stepId, name, point, blockLines[], todoLines[], asserts[], executed, outputSummary}`
+   ——只报事实不算分。fm asserts 无正文行号，多 step 时不硬分配，留在 `report.asserts`
+   顶层；载荷围栏落地后由宿主传 `assertsByStep` 精确归因。
 4. **提前做守卫**（提交第 i 步时查第 i+1..n 步是否已被做，不允许提前）：
-   ① 工程里出现第 >i 步 TODO 声明的类 → 诊断拦下；未声明的类标「可疑」不拦
-   （宽松+提示，防抄强版被 helper 类误伤）。
-   ② 学生执行记录（本地 trace/journal）里出现第 >i 步块的执行 → 拦。
-   只查「做过没有」的事实（存在性 / 执行记录）——不比对代码内容、不比对 md 文本
-   （TEACHING-SPEC §四）。
+   ① 工程里出现第 >i 步 TODO **明确声明**的类 → 诊断拦下；`file=` 型占位（无类名
+   声明）与工程里未声明的额外类只标 `suspicious` 不拦（防抄强版被 helper 类误伤）。
+   ② 学生执行记录（本地 trace/journal）里出现第 >i 步块的执行 → 拦（只看存在，
+   不看成败）。与**锁序**互补：锁序往前看，守卫往后看。
 5. **通过判定**（供教学层消费的事实组合）：一步断言全过 **且** 该步块有成功执行记录。
+   返回 `{assertsTotal, assertsPassed, executed, passed, reasons}`，`passed` 只是参考布尔；
+   无已归因断言时 `passed=false`（防手填代码不跑就交）。引擎不写 `t_step_record`。
 6. **骨架依赖前置检查**（MR project 档，TEACHING-SPEC §3.6）：实验 1 学生自建骨架；
-   实验 2+ 讲义 `requires: [class=…, file=…]` 显式声明依赖，`runDocument` 前置精确
-   检查，缺失 → 诊断「回到实验 1 初始化骨架」，不进编译提交。
+   实验 2+ 讲义 `requires: [class=…, file=…]` 显式声明依赖，`runDoc` 在 collect 之后、
+   execute 之前精确检查，缺失 → 诊断「回到实验 1 初始化骨架」，连沙箱都不建。
 
 锁序（前步通过才收下一步）与分值计算（+point / -failsPoint / 豁免 3 次 / 逾期重练）
 沿用 TEACHING-SPEC §四，由文枢按 `t_step_record` 执行——引擎不碰。
