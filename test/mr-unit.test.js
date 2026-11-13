@@ -77,6 +77,77 @@ context.write(key, new IntWritable(count));
 `
 
 ;(async () => {
+  // 复现用例（M5c 后修）：完整类写法把 Text/IntWritable 当**类字段复用**是标准写法
+  //（真实 Hadoop 的 context.write 会序列化）。unit stub 若存引用，后写覆盖先写，
+  // 词全变成最后一个——本用例钉死 stub 的序列化语义（clone 后再存）。
+  const CLASS_DOC = `---
+title: t
+mr-job:
+  name: WordCount
+  scaffold: class
+  mode: unit
+  types:
+    in: LongWritable, Text
+    map-out: Text, IntWritable
+    out: Text, IntWritable
+  combine: reduce
+  input: data/bigdata.txt
+  output: out/wordcount
+  golden:
+    path: out/wordcount/part-r-00000
+    content: "a\\t3\\nb\\t2\\nc\\t1"
+    compare: sorted-lines
+  asserts:
+    - kind=match-output
+---
+
+\`\`\`file=data/bigdata.txt
+a
+a b
+a b c
+\`\`\`
+
+\`\`\`java map
+import java.util.StringTokenizer;
+
+import org.apache.hadoop.io.IntWritable;
+import org.apache.hadoop.io.LongWritable;
+import org.apache.hadoop.io.Text;
+import org.apache.hadoop.mapreduce.Mapper;
+
+public class WordCountMapper extends Mapper<LongWritable, Text, Text, IntWritable> {
+    private final Text word = new Text();
+    private final IntWritable one = new IntWritable(1);
+
+    @Override
+    protected void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
+        StringTokenizer itr = new StringTokenizer(value.toString());
+        while (itr.hasMoreTokens()) {
+            word.set(itr.nextToken());
+            context.write(word, one);
+        }
+    }
+}
+\`\`\`
+
+\`\`\`java reduce
+import org.apache.hadoop.io.IntWritable;
+import org.apache.hadoop.io.Text;
+import org.apache.hadoop.mapreduce.Reducer;
+
+public class WordCountReducer extends Reducer<Text, IntWritable, Text, IntWritable> {
+    @Override
+    protected void reduce(Text key, Iterable<IntWritable> values, Context context) throws IOException, InterruptedException {
+        int sum = 0;
+        for (IntWritable val : values) {
+            sum += val.get();
+        }
+        context.write(key, new IntWritable(sum));
+    }
+}
+\`\`\`
+`
+
   t("mode=yarn → 如实报未实现（submit 阶段，M6）", async () => {
     const md = DOC.replace("mode: unit", "mode: yarn")
     const r = await runDoc(md, { hadoopHome: HADOOP_DEFAULT })
@@ -106,6 +177,14 @@ context.write(key, new IntWritable(count));
       assert.strictEqual(r.stage, "assert")
       assert.deepStrictEqual(r.asserts.map(a => a.passed), [false, true])
       assert.ok(r.asserts[0].actual.includes("a\t3"), "actual 带真实输出")
+    })
+
+    await t("unit：完整类档 + 字段复用（write 须序列化语义）→ a/3 b/2 c/1", async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrx-unit-"))
+      const r = await runDoc(CLASS_DOC, { docDir: dir, hadoopHome: HADOOP_DEFAULT, timeoutMs: 120000 })
+      assert.strictEqual(r.ok, true, `失败：${JSON.stringify(r.diagnostics)}\n${(r.job?.stderr || "").slice(-900)}`)
+      const part = fs.readFileSync(path.join(r.artifacts.output, "part-r-00000"), "utf8")
+      assert.ok(/a\t3/.test(part) && /b\t2/.test(part) && /c\t1/.test(part), part)
     })
 
     await t("project 档 + unit → 如实报无 stub 可织", async () => {
