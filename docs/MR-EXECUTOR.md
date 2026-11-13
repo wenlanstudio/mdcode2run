@@ -263,8 +263,9 @@ md / 目录
 
 - 讲义带 `mr-job:` 段 → 体裁 `kind:"mr"`（fences.js 检测）：块级 ▶ 只对管线自营块收口，
   整份作业走 `runDocument()`；普通 bash/java 块照旧走块级 `run()`（M5 修订，见 §2）。
-- `.mdjob/` 落在 `{projectsRoot}/{course}/code/` 章工作目录内，`asserts[].path` 相对它解析
-  ——与 `course-workspace-design.md` 的约定一致，教学层零改动。
+- 运行沙箱 = 讲义目录 `.mdjob/r-<时间戳>-<随机>/`（每次运行全新，§7）；学生工程在
+  `{projectsRoot}/{course}/code/{工程名}/`（D11/D12 布局，见 `course-workspace-design.md`），
+  讲义 `projectDir: code/{工程名}` 相对解析——教学层零改动。
 - `judge=local`（机房实训 purpose=2）→ 按 `t_step_record` 申报；服务端只收 RunReport 摘要与
   限长证据，**不跑学生代码**。
 - 结果卡回填 / 「映 · 览」投屏 / ws 实时反馈由宿主消费 RunReport；执行器不碰 DOM（引擎铁律）。
@@ -304,3 +305,27 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
    学生看到的应是「map 片段第 2 行」而不是 `WordCountMapper.java:13`。
 7. **L2/L3 的静态校验先于编译**：编译通过不等于形状正确（签名漏 `@Override`、类名不符都是
    「编译过但跑不出结果」的典型）。
+
+---
+
+## 11. 教学接线 P1（2026-11-13 设计定稿，未实现）
+
+判分链两端已定：**教师录制的 trace = 合法步骤序列**（可乱序可重复，如 ls→put→ls，
+也是「手册跑得通」的凭证）；**project 档 TODO 块回填学生工程代码**，提交时生成实验
+报告。引擎侧 P1 五项（报告拼装、锁序展示、提交与算分归宿主/教学层）：
+
+1. **`todo` 角色**（project 档占位）：` ```java todo class=XxxMapper `（类名匹配，姓名
+   包名无关；也支持 `file=` 相对路径）——body/method/class 档的 stage 片段块本身就是
+   占位，无需 todo。▶ = **回填**：只读学生工程、按类名/路径定位，块内容替换为学生代码；
+   工程文件变更 → 块标 stale，再点刷新。
+2. **mr trace 记账**：`runDocument` 落 journal/trace（当前完全未记）。trace 三重身份：
+   教师跑通凭证 / 学生按序执行的引导 / 「做过且做对」的凭据。
+3. **RunReport.steps**：按 `<!--step-->` 单元聚合（TEACHING-SPEC §3.1：断言归属最近
+   step；分值载体 id/point），按 trace 序输出
+   `{stepId, blockLines[], asserts[], executed, outputSummary}`——只报事实不算分。
+4. **未来代码守卫**：提交第 N 步时，工程里出现第 >N 步 TODO 声明的类 → 诊断拦下；
+   未在 TODO 声明的类标「可疑」不拦（宽松+提示，防抄强版被 helper 类误伤）。
+5. **通过判定**（供教学层消费的事实组合）：一步断言全过 **且** 该步块有成功执行记录。
+
+锁序（前步通过才收下一步）与分值计算（+point / -failsPoint / 豁免 3 次 / 逾期重练）
+沿用 TEACHING-SPEC §四，由文枢按 `t_step_record` 执行——引擎不碰。
