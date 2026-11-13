@@ -250,9 +250,10 @@ job.waitForCompletion(true);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mrjob-"))
     const r = await runDoc(SPECIMEN, { docDir: dir, compileOnly: true, hadoopHome: HADOOP_DEFAULT })
     assert.strictEqual(r.ok, true, JSON.stringify(r.diagnostics))
-    assert.ok(fs.existsSync(path.join(dir, ".mdjob", "data", "bigdata.txt")), "file= 已物化")
+    // M5c 起工作目录为每次运行的新沙箱（.mdjob/r-<ts>-<rand>），以报告为准不猜路径
+    assert.ok(fs.existsSync(path.join(r.artifacts.workdir, "data", "bigdata.txt")), "file= 已物化")
     assert.ok(fs.existsSync(r.artifacts.jar), "jar 已产出")
-    assert.ok(fs.readFileSync(path.join(dir, ".mdjob", "src", "WordCountMapper.java"), "utf8").includes("WordCountMapper"))
+    assert.ok(fs.readFileSync(path.join(r.artifacts.workdir, "src", "WordCountMapper.java"), "utf8").includes("WordCountMapper"))
   })
 
   if (process.env.MDX_MRRUN === "1") {
