@@ -402,14 +402,20 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
    实验 2+ 讲义 `requires: [class=…, file=…]` 显式声明依赖，`runDoc` 在 collect 之后、
    execute 之前精确检查，缺失 → 诊断「回到实验 1 初始化骨架」，连沙箱都不建。
 
-**已知缺口（2026-11-14，4-4x 部门分区 project 档实战手册端到端发现，驱动在 md-ecosystem/lab/mr-p1-e2e）**：
-1. `check-code` 的 `path=` 在姓名包名工程里不可写死（每人包不同）——project 档服务端判
-   需要 class= 型定位扩展（按类名解析学生文件路径）。
-2. project 档无块级可执行块，`runDocument` 只落 `src=document` 整份条目；文枢 parseTrace
-   判「没有任何执行条目」拒发（1050006010）——适配三选一待裁决（服务端接受 document 条目 /
-   引擎按 step 落条目 / 发布免 trace），详见 M3-LAB-SERVER §9。配套：fm 断言多 step 不归因
-   → `steps[].asserts` 空且 `executed=false`（document 不归属 step）——E4 需宿主逐步策略或
-   `assertsByStep` 归因。
+**project 档实战发现（2026-11-14，4-4x 部门分区手册端到端，驱动在 md-ecosystem/lab/mr-p1-e2e）**：
+1. **trace 断点=手册形态问题，不是服务端缺口**：纯 todo 手册（每步只写代码+最后跑一次）
+   的教师 trace 只有 `src=document` 整份条目，文枢 parseTrace 拒发（1050006010）。解法=
+   手册按随做随验形态写：**至少一个可执行铺垫块**（数据确认 shell 块），教师逐块 ▶ 即产生
+   步级 `src=run` 条目 → 发布过、step_order=命中序+文档序补尾（4-4x 第 1 步加 `grep -c`
+   数据确认块后发布探针转绿，服务端零改动）。纯 todo 手册被拒发是护栏——强制教师把验证
+   步写进手册。
+2. **check-code `path=` 在姓名包名工程不可写死**（每人包不同）——project 档服务端判需要
+   class= 型定位扩展（按类名解析学生文件路径），随 E4 定。
+3. 配套：fm 断言多 step 不归因 → `steps[].asserts` 空、`executed=false`（document 不归属
+   step）——E4 需宿主逐步策略或 `assertsByStep` 归因。
+4. **引擎事实**：one-shot shell 块的 cwd 是 **docDir**（shell.js 一次执行路径；章工作目录
+   仅 job 模式与 session 语言），file= 物化数据它看不见——shell 确认块读工程数据用
+   `../code/...` 相对路径。
 
 锁序（前步通过才收下一步）与分值计算（+point / -failsPoint / 豁免 3 次 / 逾期重练）
 沿用 TEACHING-SPEC §四，由文枢按 `t_step_record` 执行——引擎不碰。
