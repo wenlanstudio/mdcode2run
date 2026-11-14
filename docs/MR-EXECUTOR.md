@@ -402,6 +402,15 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
    实验 2+ 讲义 `requires: [class=…, file=…]` 显式声明依赖，`runDoc` 在 collect 之后、
    execute 之前精确检查，缺失 → 诊断「回到实验 1 初始化骨架」，连沙箱都不建。
 
+**已知缺口（2026-11-14，4-4x 部门分区 project 档实战手册端到端发现，驱动在 md-ecosystem/lab/mr-p1-e2e）**：
+1. `check-code` 的 `path=` 在姓名包名工程里不可写死（每人包不同）——project 档服务端判
+   需要 class= 型定位扩展（按类名解析学生文件路径）。
+2. project 档无块级可执行块，`runDocument` 只落 `src=document` 整份条目；文枢 parseTrace
+   判「没有任何执行条目」拒发（1050006010）——适配三选一待裁决（服务端接受 document 条目 /
+   引擎按 step 落条目 / 发布免 trace），详见 M3-LAB-SERVER §9。配套：fm 断言多 step 不归因
+   → `steps[].asserts` 空且 `executed=false`（document 不归属 step）——E4 需宿主逐步策略或
+   `assertsByStep` 归因。
+
 锁序（前步通过才收下一步）与分值计算（+point / -failsPoint / 豁免 3 次 / 逾期重练）
 沿用 TEACHING-SPEC §四，由文枢按 `t_step_record` 执行——引擎不碰。
 
