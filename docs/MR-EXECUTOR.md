@@ -291,8 +291,10 @@ md / 目录
   `src/main/java/…`，不再按工程名分目录；D12 2026-11-13 修订，见
   `course-workspace-design.md`）。讲义在 `{course}/doc/`，故 `projectDir: ../code`
   相对讲义目录解析——教学层零改动。单一工程才能让实验 1 建的骨架在实验 2+ 被
-  `requires` 精确检查到。
-- `judge=local`（机房实训 purpose=2）→ 按 `t_step_record` 申报；服务端只收 RunReport 摘要与
+  `requires` 精确检查到。2026-11-14 评估过 `docs/{用途}/` 分子目录布局并否决：
+  `badProjectDir` 的单层 `../` 是防越界安全边界（两层 `../../code` 实测被拒，
+  lab/pdir-verify 沙箱），目录维持平铺（course-workspace-design D14）。
+- `judge=local`（实验 / 实训，purpose 2/6）→ 按 `t_step_record` 申报；服务端只收 RunReport 摘要与
   限长证据，**不跑学生代码**。
 - 结果卡回填 / 「映 · 览」投屏 / ws 实时反馈由宿主消费 RunReport；执行器不碰 DOM（引擎铁律）。
 - 长作业（yarn / 班级批量）返回 `kind:"job"` 的 `{id, stop, done}`，复用 `runners/job.js` 的契约，
