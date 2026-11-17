@@ -263,7 +263,10 @@ md / 目录
   与完整 `share/hadoop`，**不再维护两个 JDK、两个 Hadoop**，也不再需要
   `MDX_WINUTILS_HOME`。`jdkOf` 读 `MDX_JDK_HOME → JAVA_HOME`，`hadoopHomeOf` 读
   `MDX_HADOOP_HOME → HADOOP_HOME`，`nativeHomeOf` 在 3.1.3 的 bin 里直接命中 winutils。
-  三个 `MDX_*` 只留作宿主 override / 换机器时的逃生口，日常不设。
+  三个 `MDX_*` 是**遗留逃生口，已规划退役**（2026-11-17）：正确入口是宿主（文览）
+  设置面板把 JDK / Hadoop 路径经 `opts.jdkHome` / `opts.hadoopHome` 注入，或走通用
+  java 模块的「文档 → 引擎 config → 系统变量」链；`MDX_*` 只在宿主未传 override 时
+  兜底，文览面板上线后移除。日常不设。
 - **环境变量刷新**：Windows 改 `JAVA_HOME` / `HADOOP_HOME` 后，已启动的进程仍读到旧值；
   标本 `ready/run.cmd` 在脚本内钉死单基线，可直接跑，不必重启宿主。
 - **空格路径**：子进程环境里改写为无空格运行时路径，不改机器全局。
