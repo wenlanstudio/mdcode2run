@@ -219,6 +219,32 @@ const main = async () => {
       assert.strictEqual(r2.ok, false)
       assert.ok(r2.expect.actual.includes("不存在"), r2.expect.actual)
     })
+
+    await test("run line：会话族逐行执行共享变量（放映态，2026-11-17）", async () => {
+      const md = "# 章\n```python\nx = 10\ny = x * 2\nprint(y)\n```"
+      const ctx = pyEngine.locate(md, { line: 2 })
+      assert.ok(ctx.session, "会话族应有会话上下文")
+      // 逐行追加：第 0 行定义 x、第 1 行引用 x、第 2 行打印 y —— 共享命名空间
+      assert.strictEqual((await pyEngine.run(ctx, { src: "present", line: 0 })).ok, true)
+      assert.strictEqual((await pyEngine.run(ctx, { src: "present", line: 1 })).ok, true)
+      const r2 = await pyEngine.run(ctx, { src: "present", line: 2 })
+      assert.strictEqual(r2.ok, true, r2.error)
+      assert.ok(r2.stdout.includes("20"), `共享变量应打印 20，实际：${r2.stdout}`)
+    })
+
+    await test("run line：行号越界走契约、非会话族拒绝", async () => {
+      const md = "# 章\n```python\nx = 1\n```"
+      const ctx = pyEngine.locate(md, { line: 2 })
+      const bad = await pyEngine.run(ctx, { src: "present", line: 99 })
+      assert.strictEqual(bad.ok, false)
+      assert.ok(bad.error.includes("行号越界"), bad.error)
+      // 非会话族（无章上下文的一次性 bash）→ 拒绝逐行
+      const bashMd = "```bash\necho hi\n```"
+      const bashCtx = pyEngine.locate(bashMd, { line: 1 })
+      const rb = await pyEngine.run(bashCtx, { src: "present", line: 0 })
+      assert.strictEqual(rb.ok, false)
+      assert.ok(rb.error.includes("会话族"), rb.error)
+    })
   }
 
   // ── 真实 JDK：一次性 eval（缺失时跳过） ──
