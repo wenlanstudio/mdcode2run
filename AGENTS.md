@@ -69,9 +69,9 @@ mdcode2run 是 Markdown 代码执行引擎：**块角色标注 + 章会话 + fil
     journal.js           执行日志（章作用域 ▶ 序列）
     trace.js             trace sidecar 纯函数层（JSONL 序列化/校验/重演计划）
     preset.js            preset 六层解析核心（tech/course 装订 + 三护栏）
-    languages/           五个语言模块：认语言、查环境、给选项、路由 runner
-    runners/             八个执行器（纯 Node）：python(.session) / java(.session) /
-                         shell / query / hive(beeline) / job
+    languages/           六个语言模块：认语言、查环境、给选项、路由 runner
+    runners/             九个执行器（纯 Node）：python(.session) / java(.session) /
+                         shell / powershell / query / hive(beeline) / job
   bin/mdcode2run.js      CLI：list / run / replay（--json 走结果契约）
   test/                  测试套件（run-all.js 自动纳管新文件）+ fixtures/ 测试标本
   sample/                可运行讲义样本（老师参照用）：python/java 基础，

@@ -31,7 +31,7 @@ mdcode2run 的设计规范。权威来源——README/TODO/FENCE 的设计叙事
 | marker 标注 | info-string 里 lang 之后的旗标与键值（不含 lang） |
 | expect 断言 | 执行块的核对条件，`expect=` 标注（§5.1）——不改变 role |
 | role 角色 | 由 marker 组合**推导**的调用形态：run/demo/setup/file（invalid 为错误态） |
-| family 语言族 | 执行后端：python/java/shell/mysql/hive |
+| family 语言族 | 执行后端：python/java/shell/powershell/mysql/hive |
 | prototype 执行原型 | 按形状分：eval/exec/query/job/tunnel（不按 lang 硬分） |
 | chapter 章 | h1 围出的教学单元 = 会话边界 + 重放范围 + 工作目录范围 |
 | session 会话 | 同章同 family 共享的常驻状态（命名空间 / JVM） |

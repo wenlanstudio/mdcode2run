@@ -113,8 +113,8 @@ const mdWithPreset = name => `---\npreset: ${name}\n---\n\n# 章\n\n\`\`\`python
     assert.equal(presetNameOf(null), null)
   })
 
-  t("内置 schema/课程齐备：五族 schema、六门课", () => {
-    assert.deepEqual(Object.keys(BUILTIN_TECHS).sort(), ["hive", "java", "mysql", "python", "shell"])
+  t("内置 schema/课程齐备：六族 schema、六门课", () => {
+    assert.deepEqual(Object.keys(BUILTIN_TECHS).sort(), ["hive", "java", "mysql", "powershell", "python", "shell"])
     assert.deepEqual(Object.keys(BUILTIN_COURSES).sort(),
       ["hadoop-mr", "hive-course", "java-basic", "linux-local", "linux-remote", "python-data"])
   })

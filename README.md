@@ -63,6 +63,7 @@ engine.dispose()                          // 宿主关文档时回收全部常�
 |---|---|---|---|
 | eval | 常驻解释器，逐块喂代码，同章共享命名空间 | python、jshell/java | `languages/python.js` `languages/java.js` |
 | exec | 本地 bash 或远端 ssh，一次性跑完即断 | bash/sh/shell | `languages/shell.js` |
+| exec | 本机 PowerShell，一次性跑完即断（不走 ssh / job） | powershell/pwsh/ps1 | `languages/powershell.js` |
 | query | SQL → 结构化行列（rows） | mysql、hive/beeline（` ```hive ` · ` ```hql ` · ` ```hiveql ` · ` ```sparksql `） | `languages/mysql.js`、`languages/hive.js` |
 | job | 异步长任务：句柄 + 日志流 + 可终止（` ```bash job `） | — | shell 模块路由 |
 | tunnel | 远端集群操作（`[user@host ~]$` 提示符自动路由 ssh） | hdfs / hadoop | shell 模块路由 |
@@ -173,8 +174,8 @@ lib/                   引擎实现（bin 与测试之外的全部源码都在�
   sessions.js          会话注册表（懒建立 / 并发共享创建 / 死会话重建 / 空闲回收）
   chapter.js           章计划：setup/file/blocks 清单、内容指纹、file= 物化
   session-run.js       会话编排：物化 → 引导 → 过期链 → 运行/重放（语言无关）
-  languages/           五个语言模块：认语言、查环境、给选项、路由 runner
-  runners/             八个执行器：python(.session) / java(.session) / shell / query / hive(beeline) / job（纯 Node）
+  languages/           六个语言模块：认语言、查环境、给选项、路由 runner
+  runners/             九个执行器：python(.session) / java(.session) / shell / powershell / query / hive(beeline) / job（纯 Node）
   mr/                  MR 执行器（hadoop 族，docs/MR-EXECUTOR.md）：JobSpec/RunReport 契约 +
                        collect/scaffolds/build/backend 管线（M0–M5c 全绿）+ P1 教学接线
                        （steps.js / todo.js / requires.js / guard.js，见 §11）
@@ -212,3 +213,7 @@ TODO.md                路线图与已知问题
   入口）。本机没有 beeline 或 HS2 只在集群节点上时，配 `hive.SSH_HOST` 走远程通道，见上节。
   spawn 不到可执行文件时返回中文诊断，不会把 `ENOENT` 原样丢给观众。
 - SQL 方言用直标围栏：` ```hive `/`hql`/`hiveql`/`sparksql `（`dialect=` 标注已删除）。
+- PowerShell 族只跑**本机**：不接远端 ssh、不接 `job`（异步作业原型归 bash 族）。默认先找
+  PATH 上的 `pwsh`（PowerShell 7），再回退 Windows PowerShell 5.1；引擎配置
+  `powershell.EXE` 可钉死解释器。Windows PowerShell 5.1 出错时会把整段命令文本回显到
+  错误里，卡片上会看到引擎加的那行 UTF-8 编码前缀（不影响结论）。
