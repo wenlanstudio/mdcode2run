@@ -97,6 +97,27 @@ const specimenCtx = (specimen, chapterTitle, which, { last = false } = {}) => {
     assert.deepEqual(plan.blocks.map(b => b.code.trim().split("\n")[0]), ["CODE1", "CODE2"])
     assert.equal(plan.hashes.length, 2)
   })
+  t("materializeFiles：../ 落文档同级 code/，普通路径仍落章工作目录；越界报错", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "md2r-docscope-"))
+    try {
+      const docDir = path.join(root, "course", "doc")
+      fs.mkdirSync(docDir, { recursive: true })
+      const workdir = path.join(root, "workdir")
+      const plan = {
+        files: [
+          { code: "CLASS", meta: { file: "../code/Main.java", fileScope: "document", problems: [] } },
+          { code: "data", meta: { file: "data.txt", fileScope: "chapter", problems: [] } },
+        ],
+      }
+      materializeFiles(plan, workdir, docDir)
+      assert.equal(fs.readFileSync(path.join(root, "course", "code", "Main.java"), "utf8"), "CLASS\n")
+      assert.equal(fs.readFileSync(path.join(workdir, "data.txt"), "utf8"), "data\n")
+      const escape = { files: [{ code: "x", meta: { file: "../../escape.txt", fileScope: "document", problems: [] } }] }
+      assert.throws(() => materializeFiles(escape, workdir, docDir), /越出文档同级目录/)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
 
   // ---------- session-run：标本实训篇走查 ----------
   const chapterTitle = "实训篇：实现词频统计"

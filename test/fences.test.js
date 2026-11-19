@@ -57,8 +57,18 @@ t("file= 绝对路径 → problem（值仍保留供诊断）", () => {
   const { meta } = parseFenceInfo("text file=D:/x/a.txt")
   assert.ok(meta.problems.some(p => p.includes("相对路径")))
 })
-t("file= .. 逃逸 → problem", () => {
-  assert.ok(parseFenceInfo("text file=../secrets.txt").meta.problems.length > 0)
+t("file=../ → 文档同级相对路径，不再算逃逸", () => {
+  const { meta } = parseFenceInfo("java file=../code/Main.java")
+  assert.equal(meta.role, "file")
+  assert.equal(meta.file, "../code/Main.java")
+  assert.equal(meta.fileScope, "document")
+  assert.equal(meta.problems.length, 0, JSON.stringify(meta.problems))
+  assert.equal(parseFenceInfo("java file=src/Main.java").meta.fileScope, "chapter")
+})
+t("file= 多级/中途 .. 逃逸 → problem", () => {
+  for (const info of ["text file=../../secrets.txt", "text file=../code/../x.txt", "text file=../", "text file=..\\..\\x.txt"]) {
+    assert.ok(parseFenceInfo(info).meta.problems.length > 0, info)
+  }
 })
 t("file= 空值 → problem", () => {
   assert.ok(parseFenceInfo("text file=").meta.problems.length > 0)

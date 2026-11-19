@@ -10,6 +10,7 @@ const fs = require("fs")
 const os = require("os")
 const path = require("path")
 const { createEngine } = require("..")
+const { fnv1a } = require("../lib/chapter")
 
 const failures = []
 const test = (name, fn) => Promise.resolve()
@@ -94,6 +95,51 @@ const main = async () => {
     assert.strictEqual(parsed.blocks[0].runnable, true)
     assert.strictEqual(parsed.blocks[1].role, "invalid")
     assert.strictEqual(parsed.blocks[1].runnable, false)
+  })
+
+  await test("parse/locate：file=../ 标 document 作用域，会话带 docDir", () => {
+    const md = "# 章\n```java file=../code/Main.java\nclass X {}\n```\n```java\n1 + 1\n```"
+    const parsed = engine.parse(md)
+    assert.strictEqual(parsed.blocks[0].fileScope, "document")
+    assert.strictEqual(parsed.blocks[1].fileScope, "chapter")
+    const ctx = engine.locate(md, { code: "1 + 1", lang: "java" })
+    assert.ok(ctx)
+    assert.strictEqual(ctx.session.docDir, DOC_DIR)
+  })
+
+  await test("file 块可点自执行：text/csv 标记也 runnable，▶ 只写自己不建会话", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "md2r-file-run-"))
+    const docPath = path.join(dir, "doc.md")
+    const md = [
+      "# 章",
+      "```text file=../code/data.csv",
+      "a,b",
+      "1,2",
+      "```",
+      "```csv file=other.csv",
+      "x,y",
+      "```",
+    ].join("\n")
+    fs.writeFileSync(docPath, md, "utf8")
+    const engine = createEngine({ documentPath: docPath, documentDir: path.join(dir, "doc") })
+    const parsed = engine.parse(md)
+    assert.strictEqual(parsed.blocks[0].runnable, true, "text 标记的 file 块应可点")
+    assert.strictEqual(parsed.blocks[0].family, "file")
+    assert.strictEqual(parsed.blocks[1].runnable, true, "csv 标记的 file 块应可点")
+
+    const a = engine.locate(md, { line: parsed.blocks[0].line })
+    const b = engine.locate(md, { line: parsed.blocks[1].line })
+    assert.ok(a && b, "两个 file 块都该能 locate")
+    await engine.run(a)
+    const targetA = path.resolve(dir, "code/data.csv")
+    assert.ok(fs.existsSync(targetA), "点 ▶ 应写文档同级 code/data.csv")
+    assert.strictEqual(fs.readFileSync(targetA, "utf8").trim(), "a,b\n1,2")
+    assert.ok(!fs.existsSync(path.join(os.tmpdir(), "md-exec-chapters", "other.csv")), "未点的块不应被顺带物化")
+
+    await engine.run(b)
+    const targetB = path.join(os.tmpdir(), "md-exec-chapters", fnv1a(`${docPath}#0`), "other.csv")
+    assert.ok(fs.existsSync(targetB), "点第二个 file 块写章工作目录里的 other.csv")
+    fs.rmSync(dir, { recursive: true, force: true })
   })
 
   await test("locate（按行）：会话身份 = 文档路径 + 章行号 + 语言族", () => {
