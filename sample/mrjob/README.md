@@ -33,14 +33,15 @@ node test.js                     # 全量测试（MDX_MRRUN=1 附带真实提交
 
 | 角色 | 解析 | 本机值 |
 |---|---|---|
-| 编译/运行 JDK | `MDX_JDK_HOME` → `JAVA_HOME` | `D:\Program Files\Java\jdk-17.0.20.1` |
+| 编译/运行 JDK | 宿主注入 → `MDX_JDK_HOME` → `JAVA_HOME` | `D:\Program Files\Java\jdk-17.0.20.1` |
 | 客户端 jar | `MDX_HADOOP_HOME` → `HADOOP_HOME`（须含 `share/hadoop`） | `D:\bigdata\hadoop\hadoop-3.1.3` |
-| 原生层（winutils/hadoop.dll） | `MDX_WINUTILS_HOME` → `HADOOP_HOME` → jar 目录 | 同上，`hadoop-3.1.3\bin` |
+| 原生层（winutils/hadoop.dll） | 固定 = `HADOOP_HOME/bin`（用户把 winutils 的 bin 合并进同一目录） | 同上，`hadoop-3.1.3\bin` |
 
-JDK 17 与 Hadoop 3.1.3 各只有一份；3.1.3 自带 `winutils.exe` / `hadoop.dll`，
-jar 与原生层**同一个目录**，不再需要第二个 winutils 工具包。`MDX_*` 只作换机器或
-宿主进程尚未刷新 `JAVA_HOME`/`HADOOP_HOME` 时的 override；`ready/run.cmd` 已在脚本内
-钉死这两条基线，直接双击即可跑。
+JDK 17 与 Hadoop 3.1.3 各只有一份；原生层 bin 恒等于 Hadoop 发行版自己的 bin——
+Windows 用户把 winutils 的 bin 合并进 Hadoop 的 bin 即可，不再有独立的 winutils
+目录或 `MDX_WINUTILS_HOME`。文览偏好面板只让填 JDK 与 Python，Hadoop 走系统
+`HADOOP_HOME`（学习场景无多版本需求）；`MDX_JDK_HOME` / `MDX_HADOOP_HOME` 只作
+本机测试/换机逃生口。`ready/run.cmd` 已在脚本内钉死这两条基线，直接双击即可跑。
 
 ## 协议
 
