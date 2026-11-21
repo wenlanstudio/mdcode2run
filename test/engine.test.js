@@ -190,6 +190,40 @@ const main = async () => {
     assert.ok(result.error.includes("PYTHON_PATH"), result.error)
   })
 
+  await test("run：seq 全族回填——一次性族/file 块结果也带 session.seq，同章跨族一条时间线", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "md2r-seq-"))
+    const docPath = path.join(dir, "doc.md")
+    const md = [
+      "# 章",
+      "```bash",
+      "echo one",
+      "```",
+      "```text file=out.csv",
+      "a,b",
+      "```",
+      "```bash",
+      "echo three",
+      "```",
+    ].join("\n")
+    fs.writeFileSync(docPath, md, "utf8")
+    fs.mkdirSync(path.join(dir, "doc"), { recursive: true })
+    const e = createEngine({ documentPath: docPath, documentDir: path.join(dir, "doc") })
+    try {
+      const parsed = e.parse(md)
+      const runAt = i => e.run(e.locate(md, { line: parsed.blocks[i].line }))
+      const r1 = await runAt(0)
+      assert.strictEqual(r1.ok, true, r1.error)
+      assert.strictEqual(r1.session?.seq, 1, "shell 一次性族应带章内序号")
+      const r2 = await runAt(1)
+      assert.strictEqual(r2.session?.seq, 2, "file 块也记账，跨族同一章同一条时间线")
+      const r3 = await runAt(2)
+      assert.strictEqual(r3.session?.seq, 3)
+      assert.ok(!("stale" in (r3.session ?? {})), "一次性族不装会话 HUD 字段")
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   // ── 真实解释器：会话执行 / 重放 / 销毁（解释器缺失时整段跳过） ──
   if (!fs.existsSync(PYTHON)) {
     console.log(`== 跳过会话执行段：解释器不存在 ${PYTHON}（可用 MDX_PYTHON 覆盖）==`)
@@ -204,6 +238,7 @@ const main = async () => {
       assert.strictEqual(r1.ok, true, r1.error)
       assert.ok(r1.session, "会话结果应带 session 信息")
       assert.strictEqual(r1.session.chapter, "第一章")
+      assert.strictEqual(typeof r1.session.seq, "number", "会话族也带章内序号（▶ ran #N）")
       // 第二章直接跑：x 未定义 → 失败（章 = 会话边界，这正是不重放时的真实语义）
       const ctx2 = pyEngine.locate(DOC, { line: lineOf("print(x + 2)") })
       const r2 = await pyEngine.run(ctx2)

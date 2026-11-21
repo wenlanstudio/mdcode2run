@@ -126,6 +126,20 @@ if (!exe) {
     assert.match(r.error, /bash/)
   })
 
+  t("执行后 result.session.seq 回填（▶ ran #N 全族可见，2026-11-21）", async () => {
+    const engine = createEngine({ documentPath: DOC_PATH, documentDir: DOC_DIR })
+    try {
+      const md = "```powershell\nWrite-Output 'seq-one'\n```"
+      const r1 = await engine.run(engine.locate(md, { index: 0 }))
+      assert.equal(r1.ok, true, r1.error)
+      assert.strictEqual(r1.session?.seq, 1, "powershell 一次性族也该带章内序号")
+      const r2 = await engine.run(engine.locate(md, { index: 0 }))
+      assert.strictEqual(r2.session?.seq, 2, "同章重跑序号自增")
+    } finally {
+      engine.dispose()
+    }
+  })
+
   t("powershell.EXE 显式指定优先（配置层）", () => {
     assert.equal(findPowerShell({ EXE: "C:/custom/pwsh.exe" }), "C:/custom/pwsh.exe")
   })
