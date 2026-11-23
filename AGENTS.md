@@ -66,7 +66,7 @@ mdcode2run 是 Markdown 代码执行引擎：**块角色标注 + 章会话 + fil
     chapter.js           章计划：setup/file/blocks 清单、内容指纹、file= 物化
     session-run.js       会话编排：物化 → 引导 → 过期链 → 运行/重放（语言无关）
     events.js            事件流（started / chunk / done，EventEmitter）
-    journal.js           执行日志（章作用域 ▶ 序列）
+    journal.js           执行日志（全文档 ▶ 序列）
     trace.js             trace sidecar 纯函数层（JSONL 序列化/校验/重演计划）
     preset.js            preset 六层解析核心（tech/course 装订 + 三护栏）
     languages/           六个语言模块：认语言、查环境、给选项、路由 runner

@@ -33,9 +33,9 @@ mdcode2run 的设计规范。权威来源——README/TODO/FENCE 的设计叙事
 | role 角色 | 由 marker 组合**推导**的调用形态：run/demo/setup/file（invalid 为错误态） |
 | family 语言族 | 执行后端：python/java/shell/powershell/mysql/hive |
 | prototype 执行原型 | 按形状分：eval/exec/query/job/tunnel（不按 lang 硬分） |
-| chapter 章 | h1 围出的教学单元 = 会话边界 + 重放范围 + 工作目录范围 |
-| session 会话 | 同章同 family 共享的常驻状态（命名空间 / JVM） |
-| chapter workdir 章工作目录 | 跨语言共享的物化目录，key = 文档路径#章行号 |
+| chapter 章 | h1 围出的教学单元 = 判分片（journal / trace 的 ch） + UI 跟随单位；**不是**会话边界（2026-11-23 改） |
+| session 会话 | 一篇 md 一个 notebook：同文档同 family 共享的常驻状态（命名空间 / JVM），跨章延续 |
+| document workdir 文档工作目录 | 全文档跨语言共享的物化目录，key = 文档路径 |
 | result contract 结果契约 | `{ok,kind,stdout,text,error,…}` 引擎与宿主之间的墙 |
 | host 宿主 | 消费引擎的呈现方 |
 | execution log 执行日志 | runtime 录制的 ▶ 序列（§7） |
@@ -107,7 +107,7 @@ doc front-matter preset: hadoop-mr
 | （无） | run | 执行，进过期链 |
 | `setup` | setup | 引导，会话建立时自动先跑，须幂等 |
 | `demo` | demo | 仅展示，不执行 |
-| `file=path` | file | 自执行块：点 ▶ 只写自己到章工作目录；`file=../path` 写文档同级目录（course/doc → course/code）。不建会话、不进重放 |
+| `file=path` | file | 自执行块：点 ▶ 只写自己到文档工作目录；`file=../path` 写文档同级目录（course/doc → course/code）。不建会话、不进重放 |
 | `job`（叠 run） | run + job 模式 | 异步：句柄 + 日志流 + 可终止 |
 | `expect=` | role 不变 | 执行后核对（仅 code/setup 可挂） |
 | `override:` | role 不变 | 仅覆盖环境参数 |
@@ -145,13 +145,13 @@ doc front-matter preset: hadoop-mr
 
 ```
 expect=<串>                  输出面（stdout 与 text 合并，trim、归一换行）包含 <串>
-expect=@<相对路径>            章工作目录内文件存在且非空
+expect=@<相对路径>            文档工作目录内文件存在且非空
 expect=@<相对路径>:<串>       文件存在且内容（UTF-8）包含 <串>
 ```
 
 - 核对对象是「输出面」而非单独 stdout：eval 族解释器的尾表达式回显落在 `result.text`（python-session 即如此）——只查 stdout 会让 `1 + 2 + 3` 挂 `expect=6` 必败。
 - 路径规则复用 `file=` 校验（相对、禁绝对、禁 `..`）——相对路径永不含冒号，`@` 与 `:` 分隔无歧义；盘符冒号（`@D:/…`）先于分隔判掉。
-- 检查时机 = 块执行完毕后；产物文件按 §8 的运行时副作用捕获定位（章工作目录），零新机制。
+- 检查时机 = 块执行完毕后；产物文件按 §8 的运行时副作用捕获定位（文档工作目录），零新机制。
 - 语义统一「包含」，宽容优先（jshell 回显噪音无害）；query 的 rows 结构化比对 v1 不做，判分层按用途定基线。
 - `setup` 挂 `expect=` 失败 → 会话建立中止（引导校验不过，后续跑没有意义）。
 - 失败 → `ok:false` + `expected/actual` 进结果契约（§9），宿主渲染 ✓/✗；Replay Trace 首败即停语义不变。
@@ -160,7 +160,7 @@ expect=@<相对路径>:<串>       文件存在且内容（UTF-8）包含 <串>
 
 ## 6. 执行模型
 
-**命令式，不是反应式。** 文档序 = 规范执行序（过期链）。章（h1）= 会话边界 + 重放范围 + 工作目录范围。
+**命令式，不是反应式。** 文档序 = 规范执行序（过期链）。文档 = 会话边界 + 重放范围 + 工作目录范围（2026-11-23 起）；章（h1）退化为判分/UI 跟随单位。
 
 **为什么不要反应式（决定性）**：反应式（marimo 路线）靠静态分析每个 cell 定义/引用的全局变量建 DAG。混合语言下跨块状态走**文件**——`hdfs dfs -put out.csv` 产出文件是运行时副作用，静态分析跨语言无解；marimo 自己都承认不追踪 mutation。所以反应式 DAG 对混合语言是死路，不是取舍。mdcode2run 走命令式 + 可见性（执行日志 + stale）代替自动反应。
 
@@ -177,9 +177,9 @@ Chapter（h1）
         任意 family 从这里读
 ```
 
-同语言共享会话状态（变量/JVM）；跨语言共享章工作目录（文件）。这是混合语言的唯一语言无关方案——java/bash/hive/sql 之间没有"变量"可共享。
+同语言共享会话状态（变量/JVM，全文档）；跨语言共享文档工作目录（文件）。这是混合语言的唯一语言无关方案——java/bash/hive/sql 之间没有"变量"可共享。
 
-**章工作目录**：key = `文档路径#章行号`，跨语言共享。默认 `file=` 物化的、运行时副作用产出的、任意 family 读取的，都在此目录。跨章天然隔离（换章 = 换会话 = 换目录）。`file=../…` 是显式例外：相对文档所在目录落盘，供学生工程读取/修改，不进沙箱隔离与文件依赖快照。
+**文档工作目录**：key = `文档路径`，跨语言、跨章共享。默认 `file=` 物化的、运行时副作用产出的、任意 family 读取的，都在此目录。跨文档天然隔离（换文档 = 换会话 = 换目录）；同文档跨章不再隔离（一篇 md 就是一个 notebook）。`file=../…` 是显式例外：相对文档所在目录落盘，供学生工程读取/修改，不进沙箱隔离与文件依赖快照。**章只走判分线**：journal 分片键 = `文档路径#章行号`，trace 的 `ch` 取章行号，供按章跟随/判分/steps 定序。
 
 ## 7. 执行日志与复现
 
@@ -208,27 +208,27 @@ Chapter（h1）
 
 **trace 住哪：sidecar，不进 md**。md 正文始终干净。trace 存 `lec3.md.trace`（同目录伴生；front-matter 最多放一句 `exec.trace:` 指针，指认位置而非替身——front-matter 是人写的声明，trace 是机器记的事实，生命周期相反，混放会让每次 ▶ 都回写 md）。老师跑通一遍→存 trace→随讲义分发（发布物，学生端只作**只读定序序列**）；进不进 git 由老师定（进 = 复现可复核，不进 = 只当源码）。**学生的 `${docPath}.trace` 只记自己点过的 ▶，与教师发布物不是同一个文件**——见下面的双源分离。
 
-**trace 实现（v1 已落地）**：journal（内存）的持久化镜像，三层职责：
+**trace 实现（v2 已落地，2026-11-23）**：journal（内存）的持久化镜像，三层职责：
 
 | 层 | 职责 | 位置 |
 |---|---|---|
 | serialize / parse / plan | 纯函数：JSONL 序列化、加载校验（版本+文档归属，坏行计数不致命）、重演计划（hash 一致→run，变了→stale） | `trace.js`（零 I/O） |
-| journal.all / merge | 全视图导出、按 ch+n 判重合并（append-only，永不覆盖） | `journal.js` |
+| journal.all / merge | 全视图导出、按 n 判重合并（append-only，永不覆盖） | `journal.js` |
 | traceOf / traceLoad / replayTrace / traceEntries | 文件读写、`createEngine({tracePath})` 自动加载+自动追加、按录制序重演、扁平执行记录视图（**学生自己的**） | 引擎门面 |
 | setTeacherTrace / teacherTraceOf / localRuns | 教师录制序列只读定序（不进 journal）、学生执行事实视图（MR-EXECUTOR §11.4 双源分离） | 引擎门面 |
 
-JSONL 格式：首行头 `{v:1, doc}`，之后每行一条 `{ch, n, family, line, hash, ok, ts, src}`——追加即写一行、git diff 友好、坏了只坏一行。`src` 标执行来源（run / replay / trace / document），重演产生的执行也记账（journal = 全部真实 ▶），宿主可按 src 过滤显示。
+JSONL 格式：首行头 `{v:2, doc}`，之后每行一条 `{n, family, line, hash, ok, ts, src}`——追加即写一行、git diff 友好、坏了只坏一行。`src` 标执行来源（run / replay / trace / document），重演产生的执行也记账（journal = 全部真实 ▶），宿主可按 src 过滤显示。只认 v2；v1（带 `ch`、n 按章重置）直接拒载——项目未上线，架构不向已废弃的不合理文档妥协。
 
 **双源分离（P1，MR-EXECUTOR §11.4）**：`${docPath}.trace` 只存**学生自己的**执行记录；教师录制 trace 是发布物下发的只读定序序列，走 `setTeacherTrace()` 常驻内存，绝不 merge 进 journal、也不写 sidecar（学生端不按发布物头行的 `doc` 校验归属——教师机路径必然不同）。混用会让 `steps[].executed` 恒真、提前做守卫形态②恒拦。`traceLoad()` 只用于加载自己的执行记录。
 
-**P1 教学接线（2026-11-13）**：整份 mr-job 文档运行（`runDocument`）也记一条（`ch=-1`、
-`src=document`、`hash=整篇 md`），与章级 ▶ 共用同一条时间线；`planTrace` 对 document
-标 `skip`——⏮ Replay Trace 不该把整份作业当一块重演，也不该误计 stale。门面新增
-`traceEntries()`：扁平 `[{ch, ...entry}]` 按 ch+n **录制序**（不是墙钟时间线，真时间线按
+**P1 教学接线（2026-11-13）**：整份 mr-job 文档运行（`runDocument`）也记一条（
+`src=document`、`hash=整篇 md`），与块级 ▶ 共用同一条时间线；`planTrace` 对 document
+标 `skip`——⏮ Replay Trace 不该把整份作业当一块重演，也不该误计 stale。门面
+`traceEntries()`：扁平 `[{n, ...entry}]` 按 n **录制序**（不是墙钟时间线，真时间线按
 `ts` 重排），供 `RunReport.steps`、提前做守卫形态②与通过判定读事实。教学层的步骤顺序
 仍以教师录制 trace 为准，见 `docs/MR-EXECUTOR.md §11`。
 
-**Replay Trace 语义**：逐条定位当前 md 的块，hash 一致照跑、变了标 stale 跳过（`onMismatch:"stop"` 改中止——默认宽容：老师微调讲义后重演，「还能跑的都跑，变了的告诉我」）；首次执行失败即停（失败后状态已分叉，续跑是假复现）；章边界无需显式重建（会话身份含章行号，跨章天然换会话）。**单写者**：一个 trace 文件同一时刻归一个 engine 实例。
+**Replay Trace 语义**：逐条定位当前 md 的块，hash 一致照跑、变了标 stale 跳过（`onMismatch:"stop"` 改中止——默认宽容：老师微调讲义后重演，「还能跑的都跑，变了的告诉我」）；首次执行失败即停（失败后状态已分叉，续跑是假复现）。会话与 journal 均全文档单桶——一篇 md = 一个 notebook，重演在同一会话里累积变量。**单写者**：一个 trace 文件同一时刻归一个 engine 实例。
 
 ## 8. 失效传播（stale）
 
@@ -237,7 +237,7 @@ JSONL 格式：首行头 `{v:1, doc}`，之后每行一条 `{ch, n, family, line
 **两类依赖边**：
 
 1. **文件依赖边**（跨语言精确）：块产出文件（`file=` 声明 + 运行时副作用捕获）→ 消费该文件的块。文件变 → 消费者 stale。
-2. **会话内顺序边**（同语言保守）：同章同 family 内，块改了 → 本章该 family 后续块 stale。保守（不追踪 mutation，同 marimo 的限制），但安全。
+2. **会话内顺序边**（同语言保守）：同文档同 family 内（跨章），块改了 → 全篇该 family 后续块 stale。保守（不追踪 mutation，同 marimo 的限制），但安全。
 
 传播规则：源码改 → 该块日志条目 stale → 沿两类边向前传播 → 宿主打 stale 角标。
 
@@ -334,8 +334,8 @@ tech 是 4 个 schema，course 是 6 个薄装订，engine 一份秘密。集群
 | preset（tech/course/doc/engine） | 六层配置 | **tech/course/doc/engine 四层已实现（2026-11-04，`preset.js`）**；chapter/block override 留位（复用同一 apply 语义） |
 | chapter 层配置 | 有（h1 子树覆盖） | 无 |
 | `override:` fence escape | 有 | 无 |
-| 执行日志 + 序号 | 有 | **已实现（2026-11-04，`journal.js`）**：章作用域 ▶ 序列，`result.session.seq` + `engine.journalOf(chapterLine)` |
-| stale 传播 | 有（文件依赖 + 会话内顺序） | **已实现 v1（2026-11-04）**：顺序边（内容指纹）+ 文件边（章工作目录快照，源码提到即消费，保守多报） |
+| 执行日志 + 序号 | 有 | **已实现（2026-11-04，`journal.js`；2026-11-23 改全文档单桶）**：全文档 ▶ 序列（n 全文档递增，无章分片），`result.session.seq` + `engine.journalOf()` |
+| stale 传播 | 有（文件依赖 + 会话内顺序） | **已实现 v1（2026-11-04）**：顺序边（内容指纹，跨章全文档）+ 文件边（文档工作目录快照，源码提到即消费，保守多报） |
 | trace sidecar | 有 | **已实现（2026-11-04，`trace.js` + 门面 tracePath/traceOf/traceLoad/replayTrace）**；引擎级接线（自动加载/追加/重演循环）暂由真机冒烟覆盖，CI 自动化待补 |
 | `expect=` 断言 | 有（§5.1） | **已实现（2026-11-12，`lib/expect.js` + 解析/会话/门面三处落点）**；query rows 比对 v1 不做（判分层） |
 | marker `call=`/`name=` | 不做（已论证） | 无（一致） |

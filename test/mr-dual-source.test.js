@@ -59,16 +59,16 @@ const L2 = lineOf("hdfs dfs -put")
 const L3 = lineOf("hdfs dfs -ls")
 const BAD = LAB.replace("  scaffold: project", "  scaffold: projec")  // spec 门禁即停，零编译
 
-const ent = (line, n, ok = true, over = {}) => ({ ch: 10, n, family: "shell", line, hash: "h", ok, ts: n, src: "run", ...over })
+const ent = (line, n, ok = true, over = {}) => ({ n, family: "shell", line, hash: "h", ok, ts: n, src: "run", ...over })
 /** 教师录制序列：乱序可重复（s2 → s1 → s3 → s2），每条都 ok。 */
 const TEACHER = [ent(L2, 1), ent(L1, 2), ent(L3, 3), ent(L2, 4)]
 /** 教师机路径与学生机必然不同；头行 doc 只作记录，不该被归属校验挡下。 */
 const teacherJsonl = [
-  JSON.stringify({ v: 1, doc: "D:/teacher-machine/course/doc/lab.md" }),
+  JSON.stringify({ v: 2, doc: "D:/teacher-machine/course/doc/lab.md" }),
   ...TEACHER.map(e => JSON.stringify(e)),
 ].join("\n")
 const studentJsonl = (doc, rows) => [
-  JSON.stringify({ v: 1, doc }),
+  JSON.stringify({ v: 2, doc }),
   ...rows.map(r => JSON.stringify(r)),
 ].join("\n")
 const mk = extra => {

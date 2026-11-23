@@ -363,7 +363,7 @@ M1 之后 `sample/mrjob/` 不再是引擎，只作为「L1 标本 + 回归语料
 
 - **教师录制 trace = 唯一顺序来源**；`<!--step-->` 只做步骤单元边界、`id`/`point`
   分值载体、断言与 TODO 块的归属锚点，**绝不定序**。`RunReport.steps` 的顺序来自
-  `setTeacherTrace()` 装载的**只读教师序列**（ch+n 录制序；未注入时退回 `traceEntries()`
+  `setTeacherTrace()` 装载的**只读教师序列**（n 录制序；未注入时退回 `traceEntries()`
   兼容旧行为），守卫的「第 i+1..n 步」也按这个序取后续。教师序列**不是**「做过」
   的事实来源——见 §11.4。
 - trace 可乱序可重复：同一 step 的多次执行记进 `outputSummary.runs`，不复制成多条；

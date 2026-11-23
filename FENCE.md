@@ -31,7 +31,7 @@ mdcode2run 怎么对待一个代码块，**全部由围栏开启行的 info-stri
 
 | role     | 含义                               | 进过期链 | 可执行 | 物化 | 进重放 |
 | -------- | ---------------------------------- | -------- | ------ | ---- | ------ |
-| `code`   | 普通可执行块，章会话内跑           | ✓        | ✓      | —    | ✓      |
+| `code`   | 普通可执行块，文档会话内跑         | ✓        | ✓      | —    | ✓      |
 | `setup`  | 引导块，会话建立时自动先跑，须幂等 | —        | ✓      | —    | ✓      |
 | `demo`   | 示意块，伪代码 / 终端转写          | —        | ✗      | —    | ✗      |
 | `file`   | 文件块，▶ = 只把自己写盘（自执行） | —        | ✓      | ✓    | —      |
@@ -123,7 +123,7 @@ date,amount
 ```
 ````
 
-- 默认物化进**章工作目录**（见 §7），跨语言共享（shell put 的文件 java 读得到）。
+- 默认物化进**文档工作目录**（见 §7），跨语言、跨章共享（shell put 的文件 java 读得到）。
 - 值必须是**相对路径**：禁空、禁绝对（`/` 或 `C:\` 开头）。普通路径还禁 `..` 逃逸。
   违反记 `problems`，块降级为 `invalid`。
 - 前缀 `../`（或 `..\`）表示**文档同级相对路径**：相对文档所在目录解析，其后不得再有
@@ -155,7 +155,7 @@ hadoop jar wc.jar WordCount in out
 三种形态，一个键：
 
 - `expect=<串>`：输出面（stdout 与 text 合并，trim、归一换行）**包含** `<串>`
-- `expect=@<相对路径>`：章工作目录内文件**存在且非空**
+- `expect=@<相对路径>`：文档工作目录内文件**存在且非空**
 - `expect=@<相对路径>:<串>`：文件存在且内容（UTF-8）**包含** `<串>`
 
 - 核对对象是输出面而非单独 stdout：eval 族尾表达式回显落在 `result.text`（python-session
@@ -163,7 +163,7 @@ hadoop jar wc.jar WordCount in out
 - 不改变 role；仅 `code` / `setup` 可挂，与 `demo`/`file=`/`job` 互斥（§6）。
 - 路径规则同 `file=`（相对、禁绝对、禁 `..`）——相对路径不含冒号，取第一个 `:` 分路径
   与串；盘符冒号（`@D:/…`）先于分隔判掉。
-- 检查时机 = 块执行后；产物文件按章工作目录解析（`chapterWorkdir`，同文件依赖边）。
+- 检查时机 = 块执行后；产物文件按文档工作目录解析（`chapterWorkdir`，同文件依赖边）。
 - 失败 → `ok:false`，`expected/actual` 进结果契约；`setup` 挂它失败 → 会话建立中止
   （且 setup 签名不提交，下次重试仍重跑引导）。
 - query 的 rows 结构化比对 v1 不做。
@@ -182,8 +182,8 @@ hadoop jar wc.jar WordCount in out
 | 旧意图 | 现在怎么做 |
 | --- | --- |
 | ` ```sql dialect=hive ` 切方言 | 直接用直标围栏 ` ```hive ` / `hql` / `hiveql` / `sparksql` |
-| ` ```python session=explore ` 具名会话 | 章（h1）就是会话边界——把块放进目标章即可 |
-| ` ```bash workdir=/tmp/job1 ` 换目录 | 章工作目录由「文档路径 + 章行号」派生，块内代码自己 `cd` / 用绝对路径 |
+| ` ```python session=explore ` 具名会话 | v1 无具名会话：一篇 md 同语言就是一个会话（v2 储备） |
+| ` ```bash workdir=/tmp/job1 ` 换目录 | 文档工作目录由「文档路径」派生，块内代码自己 `cd` / 用绝对路径 |
 
 ## 5. 语言标签
 
@@ -193,9 +193,11 @@ hadoop jar wc.jar WordCount in out
 | -------- | -------------------------------- | --------- | -------------------------------------- |
 | python   | `python` `py`                    | eval      | 常驻解释器，同章共享命名空间           |
 | java     | `jshell` `java`                  | eval      | 常驻 JShell，标本用 `java` 标注        |
-| shell    | `bash` `sh` `shell`              | exec / job / tunnel | tunnel 路由靠**块内提示符**，不是 lang |
+| shell    | `bash` `sh` `shell`              | exec / job / tunnel | 本机 Git Bash 或 WSL；tunnel 路由靠**块内提示符**，不是 lang |
+| powershell | `powershell` `pwsh` `ps1`      | exec      | 本机 Windows PowerShell / PowerShell 7；不接远端、不接 job |
 | mysql    | `sql` `mysql`                    | query     | → rows                                 |
 | hive     | `hive` `hql` `hiveql` `sparksql` | query     | 走 beeline                             |
+| file     | 任意（标注 `file=` 决定）        | write     | 点 ▶ 只写自己这一个文件，不执行语言    |
 
 标签集可被引擎层 / 前言层配置覆盖：
 
@@ -204,8 +206,22 @@ code-exec:
   java:  { LANGS: [jshell, java, scala] }   # 给 jshell 加 scala 别名
 ```
 
-> 三个执行原型不是靠 lang 分的，是靠**形状**分：eval 常驻、exec 一次性、query 出行列、
-> job 异步、tunnel 远端。lang 只是入口，最终路由看语言模块 + 旗标 + 块内容。
+> 四个执行原型不是靠 lang 分的，是靠**形状**分：eval 常驻、exec 一次性、query 出行列、
+> write 写文件（file 块）、job 异步、tunnel 远端。lang 只是入口，最终路由看语言模块 + 旗标 + 块内容。
+
+### 本机 shell 的 Git Bash / WSL 选择（`shell.RUNTIME`）
+
+`bash` / `sh` / `shell` 块在本机有两条执行路径，由引擎配置 `shell.RUNTIME` 决定：
+
+| 值 | 行为 |
+| --- | --- |
+| `auto`（默认） | Git Bash 优先，找不到才回退 WSL——保护既有讲义的执行环境不漂移 |
+| `git-bash` | 强制 Git Bash，找不到直接报错，不回退 |
+| `wsl` | 强制 WSL（`wsl.exe [-d <distro>] -- bash -c <script>`），忽略 Git Bash |
+
+`shell.WSL_EXE` 可钉死 wsl.exe 路径，`shell.WSL_DISTRO` 指定发行版（`wsl.exe -d`），
+`shell.LOCAL_SHELL` 是两种模式都认的旧旋钮。WindowsApps 里的 `bash.exe` 是 WSL 的
+0 字节存根，引擎**永不**自动选中它——要 WSL 就显式 `RUNTIME: wsl`。`job` 块走同一套规格。
 
 ## 6. 角色冲突矩阵
 
@@ -227,7 +243,7 @@ code-exec:
 | `expect=` 值非法（空值 / `@` 路径绝对或含 `..`） | `invalid` | `expect= 须为 <串> 或 @<相对路径>` |
 | 未知 `key=`                   | 角色照常         | `未知标注 key=`                    |
 | 重复同 `key=`                 | 用第一个         | `重复标注 key=`                    |
-| `file=` 值非法                | `invalid`        | `file= 须为章工作目录内相对路径，或文档同级相对路径 ../<路径>` |
+| `file=` 值非法                | `invalid`        | `file= 须为文档工作目录内相对路径，或文档同级相对路径 ../<路径>` |
 
 （`session=`/`dialect=`/`workdir=` 已删除——写它们命中上一行「未知 key=」规则，
 记 problem、块降级展示，见 §4。）
@@ -235,22 +251,23 @@ code-exec:
 **`problems` 非空的块不参与执行 / 物化 / 重放，只作展示。** 这是有意为之——
 拼错标注宁可静默降级，也别让讲义在讲台上炸。
 
-## 7. 章 = 会话边界
+## 7. 文档 = 会话边界（2026-11-23 改）
 
-h1（`# 标题`，行首 0–3 空格）是教学单元 = 会话边界。规则：
+h1（`# 标题`，行首 0–3 空格）仍是教学单元，但只作**判分分片**（journal/trace 的 ch）与
+UI 跟随单位；**不再是会话边界**。一篇 md 就是一个 notebook。规则：
 
-- 同章同语言共享一个会话（共享命名空间 / JVM 状态）。
-- **章工作目录**跨语言共享，key = `文档路径 # 章行号`——shell put 的文件、默认 `file=`
+- 同**文档**同语言共享一个会话（共享命名空间 / JVM 状态），跨章延续；换文档才换会话。
+- **文档工作目录**跨语言、跨章共享，key = `文档路径`——shell put 的文件、默认 `file=`
   块点 ▶ 写出的文件、java 读的 class 文件都在同一个目录里。带 `../` 前缀的 `file=` 例外：
-  它落到文档同级目录（见 §4），不参与本章沙箱隔离。
-- file 块写盘不依赖会话是否建立：哪怕本章一个 java/python 块都没跑过，点 file 块的 ▶
-  照样写文件（章工作目录按需创建）。反过来，跑 java 块**不再**顺带写出任何 file 块。
-- 跨章天然隔离：换章 = 换会话 = 换工作目录。
+  它落到文档同级目录（见 §4），不参与文档沙箱隔离。
+- file 块写盘不依赖会话是否建立：哪怕本文档一个 java/python 块都没跑过，点 file 块的 ▶
+  照样写文件（文档工作目录按需创建）。反过来，跑 java 块**不再**顺带写出任何 file 块。
+- 跨章共享：换章不换会话、不换工作目录；章只让 journal 分片与 ▶ 序号各自记在同一章里。
 - 围栏**内部**的 `#` 不是标题（代码注释不算）；front-matter 里的 `#` 也不是（YAML 注释）。
 - 首个 h1 之前的内容属于**隐式首章**（title 为空串），仅当其中确有围栏才保留；
-  不规范文档没 h1 时整篇落进这一个隐式章，无需任何兼容分支。
+  不规范文档没 h1 时整篇落进这一个隐式章，其 `chapterLine = -1`（与文档级 sentinel 同值）。
 
-（跨章具名会话、自定义工作目录属于 v2 储备，见 DESIGN §12——v1 章 = 会话是唯一规则。）
+（具名会话、自定义工作目录属于 v2 储备，见 DESIGN §12——v1 唯一规则是文档 = 会话。）
 
 ## 8. 文档级默认（front-matter `code-exec:`）
 

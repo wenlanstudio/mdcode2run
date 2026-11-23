@@ -30,18 +30,16 @@ const t = (name, fn) => {
 ;(async () => {
   // ── journal 基本盘 ──
 
-t("record 章内自增、跨章独立计数；of 返回快照副本；drop 清章", () => {
+t("record 全文档自增；of 返回快照副本；drop 清空", () => {
   const j = createJournal()
-  assert.equal(j.record("a", { family: "python" }), 1)
-  assert.equal(j.record("a", { family: "python" }), 2)
-  assert.equal(j.record("b", { family: "shell" }), 1)
-  assert.equal(j.of("a").length, 2)
-  assert.equal(j.of("b")[0].n, 1)
-  assert.equal(j.of("nope").length, 0)
-  j.of("a")[0].n = 99                       // 副本：改快照不伤内部
-  assert.equal(j.of("a")[0].n, 1)
-  j.drop("a")
-  assert.equal(j.of("a").length, 0)
+  assert.equal(j.record({ family: "python" }), 1)
+  assert.equal(j.record({ family: "python" }), 2)
+  assert.equal(j.of().length, 2)
+  assert.equal(j.of()[0].n, 1)
+  j.of()[0].n = 99                       // 副本：改快照不伤内部
+  assert.equal(j.of()[0].n, 1)
+  j.drop()
+  assert.equal(j.of().length, 0)
 })
 
 // ── session-run：文件依赖边（跨语言 stale）──

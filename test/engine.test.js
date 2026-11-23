@@ -137,22 +137,22 @@ const main = async () => {
     assert.ok(!fs.existsSync(path.join(os.tmpdir(), "md-exec-chapters", "other.csv")), "未点的块不应被顺带物化")
 
     await engine.run(b)
-    const targetB = path.join(os.tmpdir(), "md-exec-chapters", fnv1a(`${docPath}#0`), "other.csv")
-    assert.ok(fs.existsSync(targetB), "点第二个 file 块写章工作目录里的 other.csv")
+    const targetB = path.join(os.tmpdir(), "md-exec-chapters", fnv1a(docPath), "other.csv")
+    assert.ok(fs.existsSync(targetB), "点第二个 file 块写文档工作目录里的 other.csv")
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  await test("locate（按行）：会话身份 = 文档路径 + 章行号 + 语言族", () => {
+  await test("locate（按行）：会话身份 = 文档路径 + 语言族；journal 全文档单桶", () => {
     const ctx = engine.locate(DOC, { line: lineOf("print(x + 2)") })
     assert.ok(ctx, "应定位到块")
     assert.strictEqual(ctx.family, "python")
     assert.strictEqual(ctx.meta.role, "code")
-    assert.ok(ctx.session.key.startsWith(DOC_PATH + "#"), ctx.session.key)
-    assert.strictEqual(ctx.session.key.endsWith("#python"), true)
+    assert.strictEqual(ctx.session.key, `${DOC_PATH}#python`)
+    assert.strictEqual(ctx.session.workdirKey, DOC_PATH)   // 工作目录全文档一份
     assert.strictEqual(ctx.session.chapter, "第二章")
-    assert.strictEqual(ctx.session.position, 0)   // 第二章第一个（也是唯一）python 可跑块
-    // 章工作目录 key 不含语言族
-    assert.ok(!ctx.session.workdirKey.endsWith("#python"))
+    // 全文档 fences：第二章的块在整篇里排第 4 个围栏（bash / demo-py / py / py）
+    assert.strictEqual(ctx.session.fences.length, DOC.match(/```/g).length / 2)
+    assert.strictEqual(ctx.session.position, 3)
   })
 
   await test("locate：demo 块与不支持语言返回 null", () => {
@@ -228,25 +228,31 @@ const main = async () => {
   if (!fs.existsSync(PYTHON)) {
     console.log(`== 跳过会话执行段：解释器不存在 ${PYTHON}（可用 MDX_PYTHON 覆盖）==`)
   } else {
-    console.log("== 引擎：章会话（真实 python）==")
+    console.log("== 引擎：文档会话（真实 python）==")
     // 配置层给解释器（与 DOC 前言同一台 anaconda）——无前言的 md 也能跑
     const pyEngine = createEngine({ config: { python: { PYTHON_PATH: PYTHON } }, documentPath: DOC_PATH })
 
-    await test("run：同章块共享命名空间，跨章不共享", async () => {
+    await test("run：一篇 md 一个 notebook——跨章共享命名空间；journal 全文档单桶", async () => {
+      // 先清掉旧会话：上轮测试可能留下了第一章的 x
+      const ctx0 = pyEngine.locate(DOC, { line: lineOf("x = 40") })
+      pyEngine.resetSession(ctx0)
       const ctx1 = pyEngine.locate(DOC, { line: lineOf("x = 40") })
       const r1 = await pyEngine.run(ctx1)
       assert.strictEqual(r1.ok, true, r1.error)
       assert.ok(r1.session, "会话结果应带 session 信息")
       assert.strictEqual(r1.session.chapter, "第一章")
       assert.strictEqual(typeof r1.session.seq, "number", "会话族也带章内序号（▶ ran #N）")
-      // 第二章直接跑：x 未定义 → 失败（章 = 会话边界，这正是不重放时的真实语义）
+      // 第二章直接跑：变量跨章共享（一篇 md = 一个 notebook，章不是会话边界）
       const ctx2 = pyEngine.locate(DOC, { line: lineOf("print(x + 2)") })
       const r2 = await pyEngine.run(ctx2)
-      assert.strictEqual(r2.ok, false, "跨章不共享，print(x+2) 应报 NameError")
+      assert.strictEqual(r2.ok, true, r2.error)
+      assert.ok(r2.stdout.includes("42"), r2.stdout)
       assert.ok(r2.session.ran >= 1)
+      // journal 全文档单桶：两条记录同在一条时间线（n 连续递增）
+      assert.strictEqual(pyEngine.journalOf().length >= 2, true)
     })
 
-    await test("replay：从本章第一个可跑块连跑到目标块，只有最后一块进 onChunk", async () => {
+    await test("replay：从本文档第一个可跑块连跑到目标块，只有最后一块进 onChunk", async () => {
       const md2 = "# 章\n```python\nx = 40\n```\n```python\nprint(x + 2)\n```\n```python\nprint(x * 2)\n```"
       const lines = md2.split("\n")
       const ctx = pyEngine.locate(md2, { line: lines.findIndex(l => l.includes("print(x * 2)")) })
@@ -259,6 +265,21 @@ const main = async () => {
       // 中间块的流不进终端（重放的意义是"恢复状态"）：42 不得出现在 chunk 里
       assert.ok(chunks.some(t => t.includes("80")), "最后一块的输出应流式外发")
       assert.ok(!chunks.some(t => t.includes("42")), "中间块的输出不该流式外发")
+    })
+
+    await test("replay：跨章连跑——前章变量在会话里累积，重演跨章不断链", async () => {
+      const three = [
+        "# 第一章", "```python", "x = 40", "```",
+        "# 第二章", "```python", "y = x + 2", "```",
+        "# 第三章", "```python", "y * 2", "```",
+      ].join("\n")
+      const at = needle => three.split("\n").findIndex(l => l.includes(needle))
+      const ctx = pyEngine.locate(three, { line: at("y * 2") })
+      assert.strictEqual(ctx.session.fences.length, 3)
+      const r = await pyEngine.replay(ctx)
+      assert.strictEqual(r.ok, true, r.error)
+      assert.ok(r.text.includes("84"), `跨章变量累积应回显 84：${r.text}`)   // 40 → 42 → 84
+      assert.strictEqual(r.session.total, 3)
     })
 
     await test("resetSession：销毁后状态归零", async () => {

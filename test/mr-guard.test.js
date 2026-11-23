@@ -63,7 +63,7 @@ const L1 = lineOf("hdfs dfs -mkdir")
 const L2 = lineOf("hdfs dfs -put")
 const L3 = lineOf("hdfs dfs -ls")
 
-const ent = (line, n, ok = true, over = {}) => ({ ch: 10, n, family: "shell", line, hash: "h", ok, ts: n, src: "run", ...over })
+const ent = (line, n, ok = true, over = {}) => ({ n, family: "shell", line, hash: "h", ok, ts: n, src: "run", ...over })
 const projectOf = (...names) => names.map(n => ({ path: `${n}.java`, content: `package cn.lab; public class ${n} {}` }))
 
 t("形态①：后续 TODO 声明的类已出现在工程 → 拦；前序的类不拦", () => {
@@ -135,7 +135,7 @@ t("门面 guardStep：按 trace 序定后续，工程注入免 I/O，不算分",
   const documentPath = path.join(dir, "lab.md")
   const engine = createEngine({ documentPath, documentDir: dir })
   const jsonl = [
-    JSON.stringify({ v: 1, doc: documentPath }),
+    JSON.stringify({ v: 2, doc: documentPath }),
     JSON.stringify(ent(L2, 1)),
     JSON.stringify(ent(L1, 2)),
   ].join("\n")

@@ -60,7 +60,7 @@ const L3 = lineOf("class=WordCountMapper")
 const BAD = LAB.replace("  mode: unit", "  moden: unit")
 
 const entry = (line, ok, n, over = {}) => ({
-  ch: 10, n, family: "shell", line, hash: "录制时的hash（故意与当前源码不符）",
+  n, family: "shell", line, hash: "录制时的hash（故意与当前源码不符）",
   ok, ts: 1000 + n, src: "run", ...over,
 })
 
@@ -104,7 +104,7 @@ t("stepsFromTrace：按 trace 序输出（乱序可重复），与文档序不�
     entry(L2, true, 1),      // s2 先做
     entry(L1, false, 2),     // 再回 s1，但失败
     entry(L2, true, 3),      // s2 重复
-    { ch: -1, n: 1, family: "hadoop", line: -1, hash: "h", ok: true, ts: 9, src: "document" },
+    { n: 1, family: "hadoop", line: -1, hash: "h", ok: true, ts: 9, src: "document" },
   ]
   const { steps, problems } = stepsFromTrace(LAB, entries)
   assert.deepStrictEqual(problems, [])
@@ -133,9 +133,9 @@ t("stepsOf / runDocument：门面按录制 trace 出 steps，无计分位", asyn
   const documentPath = path.join(dir, "lab.md")
   const engine = createEngine({ documentPath, documentDir: dir })
   const jsonl = [
-    JSON.stringify({ v: 1, doc: documentPath }),
-    JSON.stringify(entry(L2, true, 1, { ch: 10 })),
-    JSON.stringify(entry(L1, true, 2, { ch: 12 })),
+    JSON.stringify({ v: 2, doc: documentPath }),
+    JSON.stringify(entry(L2, true, 1)),
+    JSON.stringify(entry(L1, true, 2)),
   ].join("\n")
   assert.strictEqual(engine.traceLoad(jsonl).loaded, 2)
   const out = engine.stepsOf(LAB)

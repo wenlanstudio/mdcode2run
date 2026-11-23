@@ -2,7 +2,7 @@
 /**
  * src="present"（放映态）验收——真执行、共享会话，但不落执行记录。
  *
- * 语义：老师放映讲台点 ▶，与文视图 ▶ 走同一会话（同章同语言共享变量），
+ * 语义：老师放映讲台点 ▶，与文视图 ▶ 走同一会话（全文档同语言共享变量），
  * 但不产生 journal/trace 事实——评判链读的是学生自己 ▶ 的记录，放映不该污染。
  *
  * 用 bash（shell 家族，真实可跑、零解释器门槛）作执行载体：
@@ -52,26 +52,24 @@ const main = async () => {
     const r = await engine.run(ctx)
     assert.strictEqual(r.ok, true, r.error)
     assert.ok(r.stdout.includes("hello-present"), r.stdout)
-    // 第一章有记录
-    const ch = lineOf("# 第一章")
-    const entries = engine.journalOf(ch)
+    // journal 全文档单桶：文视图 ▶ 应记一条
+    const entries = engine.journalOf()
     assert.strictEqual(entries.length, 1, "文视图 ▶ 应记一条")
     assert.strictEqual(entries[0].src, "run")
   })
 
   await test("src=present（放映态 ▶）：真执行但不记账", async () => {
     const ctx = engine.locate(DOC, { line: lineOf("echo chapter-two") })
-    const ch = lineOf("# 第二章")
-    assert.strictEqual(engine.journalOf(ch).length, 0, "第二章应尚无记录")
+    assert.strictEqual(engine.journalOf().length, 1, "放映前 journal 仍只有第一章那条 run")
     const r = await engine.run(ctx, { src: "present" })
     assert.strictEqual(r.ok, true, r.error)
     assert.ok(r.stdout.includes("chapter-two"), r.stdout)
     // 关键：放映态不落记录
-    assert.strictEqual(engine.journalOf(ch).length, 0, "放映态 ▶ 不该记账")
+    assert.strictEqual(engine.journalOf().length, 1, "放映态 ▶ 不该记账")
   })
 
   await test("src=present：不进 localRuns（学生执行事实不被放映污染）", () => {
-    // 全部章节的 localRuns：只有第一章那条 run，第二章 present 不产生事实
+    // 全文档 localRuns：只有第一章那条 run，第二章 present 不产生事实
     const runs = engine.localRuns()
     const presentRuns = runs.filter(e => e.src === "present")
     assert.strictEqual(presentRuns.length, 0, "present 不该进入 localRuns")

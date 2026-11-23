@@ -1,6 +1,6 @@
 # MDCODE2RUN
 
-Markdown 代码执行引擎：**块角色标注 + 章会话 + file= 物化 + 过期链 + 重放 + 作业 + 断言**。
+Markdown 代码执行引擎：**块角色标注 + 文档会话（一篇 md = 一个 notebook）+ file= 物化 + 过期链 + 重放 + 作业 + 断言**。
 无头核心——**引擎不知道 DOM 的存在**，结果只经结果契约 + 事件流交付，
 
 > 设计规范见 [`DESIGN.md`](./DESIGN.md)（两轴分离、六层配置、marker 语义、执行日志/stale、复现模式、不做清单）。README 是使用说明，DESIGN 是设计权威，二者冲突以 DESIGN 为准。
@@ -78,7 +78,7 @@ info-string 的权威规则见 [`FENCE.md`](./FENCE.md)（语法、冲突矩阵�
 | （无） | 代码块 | 会话内执行；按文档序进过期链 |
 | `demo` | 示意块 | 不可执行，伪代码 / 终端转写 |
 | `setup` | 引导块 | 会话建立时自动先跑，要求幂等 |
-| `file=<相对路径>` | 文件块 | 点 ▶ 自执行写盘：默认写章工作目录；`file=../<路径>` 写文档同级目录（如 `code/`）。不建会话、不跑代码 |
+| `file=<相对路径>` | 文件块 | 点 ▶ 自执行写盘：默认写文档工作目录；`file=../<路径>` 写文档同级目录（如 `code/`）。不建会话、不跑代码 |
 | `job` | 作业模式 | 异步启动 + 日志流 + 树杀终止；与 demo/setup/file 互斥 |
 | `expect=<串>` | 断言块 | 执行后核对：输出面（stdout 与 text 合并）包含；`@路径` 文件存在非空；`@路径:串` 文件内容包含。与 demo/file/job 互斥 |
 | `todo class=…` | TODO 占位块 | **仅 mr project 档**：独立角色，▶ = 从学生工程回填（不执行）；`file=` 定位 / `method=` 方法级抽取，见 `FENCE.md §3` |
@@ -166,7 +166,7 @@ HiveServer2 常只监听集群节点的 `localhost:10000`，本机（尤其 Wind
 ```
 lib/                   引擎实现（bin 与测试之外的全部源码都在这层）
   index.js             引擎门面（parse / locate / run / replay / journalOf / traceOf / traceEntries / setTeacherTrace / teacherTraceOf / localRuns / stepsOf / guardStep / traceLoad / replayTrace / runDocument / fillTodos / labReportOf / events）
-  journal.js           执行日志（章作用域 ▶ 序列；result.session.seq + journalOf 供宿主渲染）
+  journal.js           执行日志（全文档 ▶ 序列；result.session.seq + journalOf 供宿主渲染）
   trace.js             trace sidecar 纯函数层（JSONL 序列化/校验/重演计划；文件 I/O 在门面）
   preset.js            preset 六层解析核心（tech/course 装订 + 三护栏，纯函数）
   fences.js            块解析：info-string 词汇表 / 分章 / front-matter 子集（纯函数，可单测）
@@ -194,19 +194,22 @@ TODO.md                路线图与已知问题
 
 1. **引擎不知道 DOM 的存在**——document/window 零引用；呈现 = 消费者渲染结果契约。
 2. **结果契约是唯一的墙**：`{ ok, kind, stdout, text, error }` 上扩展 `rows`（query）、
-   `images`（图捕获）、`session`（章会话 HUD）、`job`（作业句柄）、`expect`（断言失败时
+   `images`（图捕获）、`session`（文档会话 HUD）、`job`（作业句柄）、`expect`（断言失败时
    expected/actual）。上面三层不认识具体语言。
-3. **章 = 会话边界**（h1）：同章同语言共享解释器状态，章工作目录跨语言共享
-   （shell put 的文件 java 读得到）；跨章天然隔离。
+3. **一篇 md = 一个 notebook**（2026-11-23 改）：同文档同语言共享解释器状态（跨章延续），
+   文档工作目录跨语言共享（shell put 的文件 java 读得到）；章只走判分分片（journal/trace 的 ch）。
 4. **重放只有最后一块进流**——重放的意义是恢复状态，中间块的输出只会淹没观众。
 5. **重放跳过作业块**——重放必须幂等安全，重启作业是手动 ▶ 的事。
 
 ## 已知边界
 
-- CLI 的会话**不跨进程**：每条命令是新进程、新会话（章工作目录在 tmp 稳定复用，
+- CLI 的会话**不跨进程**：每条命令是新进程、新会话（文档工作目录在 tmp 稳定复用，
   file= 物化产物仍在）。跨块状态链路请用 `--replay`（一个进程内 setup → … → 目标块）。
 - jshell 首次建会话（大 classpath）有秒级预热；`--timeout` 管的是单请求上限（超时会话
   作废、下次重建）。
+- 本机 `bash` 块默认走 Git Bash；`shell.RUNTIME: wsl` 切到 WSL（`wsl.exe [-d 发行版] --
+  bash -c`），`auto` 在 Git Bash 缺失时才回退 WSL。WindowsApps 里的 `bash.exe` 是 WSL
+  存根，引擎不会自动选中；要 WSL 就显式配 `RUNTIME: wsl`。`job` 块同源。
 - mysql / hive 密码只放引擎层配置；前言层无权携带（讲义分享/进 git 的前提）。
 - Hive 走 beeline：本地模式 `hive.CLIENT` 需指向可直接执行的 wrapper（beeline 由 Hive
   发行版提供，Hadoop 发行版不含；Windows 上 `beeline.cmd` 不能直接 spawn，要包一层可执行
