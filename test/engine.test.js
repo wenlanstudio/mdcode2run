@@ -190,7 +190,7 @@ const main = async () => {
     assert.ok(result.error.includes("PYTHON_PATH"), result.error)
   })
 
-  await test("run：seq 全族回填——一次性族/file 块结果也带 session.seq，同章跨族一条时间线", async () => {
+  await test("run：seq 全族回填——file 块结果也带 session.seq，同章跨族一条时间线", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "md2r-seq-"))
     const docPath = path.join(dir, "doc.md")
     const md = [
@@ -213,15 +213,91 @@ const main = async () => {
       const runAt = i => e.run(e.locate(md, { line: parsed.blocks[i].line }))
       const r1 = await runAt(0)
       assert.strictEqual(r1.ok, true, r1.error)
-      assert.strictEqual(r1.session?.seq, 1, "shell 一次性族应带章内序号")
+      assert.strictEqual(r1.session?.seq, 1, "shell 会话族应带章内序号")
       const r2 = await runAt(1)
       assert.strictEqual(r2.session?.seq, 2, "file 块也记账，跨族同一章同一条时间线")
       const r3 = await runAt(2)
       assert.strictEqual(r3.session?.seq, 3)
-      assert.ok(!("stale" in (r3.session ?? {})), "一次性族不装会话 HUD 字段")
+      // 2026-11-24 shell 会话化：bash 块升级为会话族，带完整 HUD 字段（ran/total/stale）
+      assert.strictEqual(typeof r3.session?.stale, "number", "shell 会话族带 stale 计数")
+      assert.strictEqual(typeof r3.session?.ran, "number", "shell 会话族带 ran 计数")
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
+      // 会话 bash 的 cwd 在文档目录里：必须先销毁会话（杀进程树）再删目录，
+      // 否则 Windows 目录锁 EPERM；taskkill 是异步 spawn，再给 rm 一次重试
+      try { e.dispose() } catch { /* best effort */ }
+      for (let i = 0; i < 5; i++) {
+        try { fs.rmSync(dir, { recursive: true, force: true }); break } catch { /* bash 还没死透，稍候重试 */ }
+        await new Promise(r => setTimeout(r, 150))
+      }
     }
+  })
+
+  // ── 真实 bash：会话执行（2026-11-24 shell 会话化；bash 人人都有，不设门控） ──
+  console.log("== 引擎：文档会话（真实 bash）==")
+  const shEngine = createEngine({ documentPath: path.join(DOC_DIR, "mdcode2run-engine-sh.md") })
+  const shSub = path.join(DOC_DIR, "mdcode2run-sh-sess-sub")
+  try { fs.mkdirSync(shSub, { recursive: true }) } catch { /* already there */ }
+
+  await test("run：bash 跨块共享 cwd/env（会话化核心语义，2026-11-24）", async () => {
+    const md = [
+      "# 章",
+      "```bash",
+      `cd "${shSub.split("\\").join("/")}"`,
+      "SESV=hello-session",
+      "```",
+      "```bash",
+      'echo "PWD=$(basename $(pwd)) V=$SESV"',
+      "```",
+    ].join("\n")
+    const lines = md.split("\n")
+    const r1 = await shEngine.run(shEngine.locate(md, { line: lines.findIndex(l => l.startsWith("cd ")) }))
+    assert.strictEqual(r1.ok, true, r1.error)
+    const r2 = await shEngine.run(shEngine.locate(md, { line: lines.findIndex(l => l.includes("PWD=")) }))
+    assert.strictEqual(r2.ok, true, r2.error)
+    assert.ok(r2.stdout.includes("mdcode2run-sh-sess-sub"), `cwd 应跨块持久：${r2.stdout}`)
+    assert.ok(r2.stdout.includes("hello-session"), `env 应跨块持久：${r2.stdout}`)
+    assert.ok(r2.session?.ran >= 1, "会话族应带 ran/total HUD")
+  })
+
+  await test("run line：bash 逐行共享状态（放映态终端式教学）", async () => {
+    const md = "# 章\n```bash\nLMV=line-mode\n```\n```bash\necho LMV=$LMV\n```"
+    const lines = md.split("\n")
+    const ctx = shEngine.locate(md, { line: lines.findIndex(l => l.includes("LMV=line-mode")) })
+    const r0 = await shEngine.run(ctx, { src: "present", line: 0 })
+    assert.strictEqual(r0.ok, true, r0.error)
+    const r1 = await shEngine.run(shEngine.locate(md, { line: lines.findIndex(l => l.includes("echo LMV")) }), { src: "present", line: 0 })
+    assert.strictEqual(r1.ok, true, r1.error)
+    assert.ok(r1.stdout.includes("line-mode"), `逐行应共享会话状态：${r1.stdout}`)
+  })
+
+  await test("resetSession：bash 会话销毁后状态归零", async () => {
+    const md = "# 章\n```bash\nRSV=seven\n```\n```bash\necho RSV=$RSV\n```"
+    const lines = md.split("\n")
+    const at = needle => lines.findIndex(l => l.includes(needle))
+    assert.strictEqual((await shEngine.run(shEngine.locate(md, { line: at("RSV=seven") }))).ok, true)
+    const ctx2 = shEngine.locate(md, { line: at("echo RSV") })
+    const r1 = await shEngine.run(ctx2)
+    assert.ok(r1.stdout.includes("seven"), r1.stdout)
+    shEngine.resetSession(ctx2)
+    const r2 = await shEngine.run(ctx2)
+    assert.strictEqual(r2.ok, true, r2.error)
+    assert.ok(!r2.stdout.includes("seven"), `销毁后状态应归零：${r2.stdout}`)
+  })
+
+  await test("shell.SESSION=false 关闸 → 退回一次性（存量讲义逃生口）", async () => {
+    const off = createEngine({
+      config: { shell: { SESSION: false } },
+      documentPath: path.join(DOC_DIR, "mdcode2run-engine-sh-off.md"),
+    })
+    const md = "# 章\n```bash\nOFFV=one\n```\n```bash\necho OFFV=$OFFV\n```"
+    const lines = md.split("\n")
+    const at = needle => lines.findIndex(l => l.includes(needle))
+    assert.strictEqual((await off.run(off.locate(md, { line: at("OFFV=one") }))).ok, true)
+    const r = await off.run(off.locate(md, { line: at("echo OFFV") }))
+    assert.strictEqual(r.ok, true, r.error)
+    assert.ok(!r.stdout.includes("one"), `关闸后一次性执行无跨块状态：${r.stdout}`)
+    assert.ok(!("ran" in (r.session ?? {})), "关闸后回到一次性族形状（无 HUD 字段）")
+    off.dispose()
   })
 
   // ── 真实解释器：会话执行 / 重放 / 销毁（解释器缺失时整段跳过） ──
@@ -334,18 +410,21 @@ const main = async () => {
       assert.ok(r2.stdout.includes("20"), `共享变量应打印 20，实际：${r2.stdout}`)
     })
 
-    await test("run line：行号越界走契约、非会话族拒绝", async () => {
+    await test("run line：行号越界走契约", async () => {
       const md = "# 章\n```python\nx = 1\n```"
       const ctx = pyEngine.locate(md, { line: 2 })
       const bad = await pyEngine.run(ctx, { src: "present", line: 99 })
       assert.strictEqual(bad.ok, false)
       assert.ok(bad.error.includes("行号越界"), bad.error)
-      // 非会话族（无章上下文的一次性 bash）→ 拒绝逐行
-      const bashMd = "```bash\necho hi\n```"
-      const bashCtx = pyEngine.locate(bashMd, { line: 1 })
-      const rb = await pyEngine.run(bashCtx, { src: "present", line: 0 })
-      assert.strictEqual(rb.ok, false)
-      assert.ok(rb.error.includes("会话族"), rb.error)
+      // 未存盘文档也有会话（key = "#python"，空路径仍 truthy）——bash 会话化后
+      // anon 文档的 bash 逐行同样可跑，锁定这一既有事实
+      const anon = createEngine({})
+      const bashMd = "```bash\necho anon-line\n```"
+      const bashCtx = anon.locate(bashMd, { line: 1 })
+      const rb = await anon.run(bashCtx, { src: "present", line: 0 })
+      assert.strictEqual(rb.ok, true, rb.error)
+      assert.ok(rb.stdout.includes("anon-line"), rb.stdout)
+      anon.dispose()
     })
   }
 
