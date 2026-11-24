@@ -137,6 +137,33 @@ const evaluate = async (name, fn) => {
     console.log(`跳过标本全链路：标本或 ${HADOOP_COMMON} 不存在`)
   }
 
+  // ---------- 引擎死亡自愈（System.exit 杀执行引擎，2026-11-24 修复） ----------
+  await evaluate("引擎死亡：System.exit → 本请求不报错；若同步失败则必须是人话+restate", async () => {
+    const r = await session.eval("System.exit(0);", { timeout: TIMEOUT })
+    // JDK17 实测：死亡异步生效——kill 请求正常返回（任务输出完整呈现），
+    // 下一请求的探活才发现并重建（下一用例验证）。若同步失败（时序相反），
+    // 则必须是人话而非裸 IllegalStateException，且带 restate。
+    if (!r.ok) {
+      assert.ok(r.error.includes("执行引擎已被用户代码终止"), `应给人话而非裸异常：${r.error}`)
+      assert.ok(!r.error.includes("IllegalStateException"), `不应裸抛 jshell 异常：${r.error}`)
+      assert.equal(r.restate, true, "同步检测到死亡应回报 restate")
+    }
+  })
+
+  await evaluate("引擎自动重建：下次 eval 可用且带 restate（状态清零）", async () => {
+    const r = await session.eval("int reborn = 6 * 7;", { timeout: TIMEOUT })
+    assert.equal(r.ok, true, r.error)
+    assert.equal(r.restate, true, "探活发现关闭并重建应回报 restate")
+    assert.ok(r.text.includes("reborn ==> 42"), r.text)
+  })
+
+  await evaluate("重建后的引擎状态持续：restate 归零", async () => {
+    const r = await session.eval("reborn;", { timeout: TIMEOUT })
+    assert.equal(r.ok, true, r.error)
+    assert.equal(r.restate, false, "健康引擎不应再报 restate")
+    assert.ok(r.text.includes("==> 42"), r.text)
+  })
+
   session.destroy("test-done")
   assert.ok(!session.alive)
 

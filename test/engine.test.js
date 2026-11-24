@@ -443,6 +443,33 @@ const main = async () => {
       assert.strictEqual(r.ok, true, r.error)
       assert.ok((r.stdout + r.text).includes("2"), `${r.stdout} / ${r.text}`)
     })
+
+    await test("run：System.exit 杀引擎 → restate 自愈（重跑引导 + 当前块单次重试）", async () => {
+      // 5-3-4-Task 场景：main 末尾 System.exit(0) 杀执行引擎，下一块引用 setup
+      // 定义的变量——一次点击内完成「探活重建 → 重跑引导 → 重试」
+      const javaEngine = createEngine({ config: { java: { JAVA_HOME: JDK } }, documentPath: path.join(DOC_DIR, "mdcode2run-engine-jexit.md") })
+      const md = [
+        "# 章",
+        "```java setup",
+        "int sv = 41;",
+        "```",
+        "```java",
+        "System.exit(0);",
+        "```",
+        "```java",
+        "sv + 1;",
+        "```",
+      ].join("\n")
+      const lines = md.split("\n")
+      const at = needle => lines.findIndex(l => l.includes(needle))
+      const rExit = await javaEngine.run(javaEngine.locate(md, { line: at("System.exit(0);") }), { timeout: 120000 })
+      // 死亡异步生效：本请求可能 ok（任务完成不报错）也可能同步失败（人话），两者都合法
+      if (!rExit.ok) assert.ok(rExit.error.includes("执行引擎已被用户代码终止"), rExit.error)
+      const rUse = await javaEngine.run(javaEngine.locate(md, { line: at("sv + 1;") }), { timeout: 120000 })
+      assert.strictEqual(rUse.ok, true, `自愈后应成功：${rUse.error} / ${rUse.text}`)
+      assert.ok((rUse.stdout + rUse.text).includes("42"), `${rUse.stdout} / ${rUse.text}`)
+      javaEngine.dispose()
+    })
   }
 
   engine.dispose()

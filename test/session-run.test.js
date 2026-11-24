@@ -162,6 +162,61 @@ const specimenCtx = (specimen, chapterTitle, which, { last = false } = {}) => {
     assert.ok(r.session.stale >= 1, `应检出过期块: ${JSON.stringify(r.session)}`)
   })
 
+  // ---------- restate 自愈（2026-11-24）：java 引擎被 System.exit 杀死后 harness 重建 ----------
+  t("restate 自愈：引擎重建后当前块失败 → 重跑引导块 → 单次重试成功", async () => {
+    const md = [
+      "```java setup", "int sv = 41;", "```",
+      "```java", "sv + 1;", "```",
+    ].join("\n")
+    const fences = parseFences(md)
+    const ctx = {
+      key: "restate-doc#exec_java", workdirKey: "restate-doc",
+      chapter: "c", fences, position: fences.length - 1, langs: ["java"],
+    }
+    const session = fakeSession()
+    session.eval = function (source) {
+      this.evals.push(source)
+      const n = this.evals.length
+      if (n === 1) return Promise.resolve({ ok: true, kind: "none", stdout: "", text: "", error: "" })
+      if (n === 2) return Promise.resolve({ ok: false, kind: "none", stdout: "", text: "", error: "找不到符号 sv", restate: true })
+      if (n === 3) return Promise.resolve({ ok: true, kind: "none", stdout: "", text: "", error: "" })
+      return Promise.resolve({ ok: true, kind: "none", stdout: "", text: "42", error: "" })
+    }
+    const manager = { acquire: async (k, f) => session }
+    const r = await sessionRun({ manager, ctx, create: () => session, source: "sv + 1;", opts: {} })
+    assert.equal(r.ok, true, r.error)
+    assert.deepEqual(session.evals, ["int sv = 41;", "sv + 1;", "int sv = 41;", "sv + 1;"], "应重跑引导并单次重试当前块")
+    assert.ok(r.text.includes("执行引擎曾被用户代码终止"), `应带自愈注释：${r.text}`)
+  })
+
+  t("restate 且首次成功（自含块）→ 不重试防副作用双跑，但引导签名作废", async () => {
+    const md = [
+      "```java setup", "int sv = 41;", "```",
+      "```java", "SELF = 1;", "```",
+      "```java", "SELF;", "```",
+    ].join("\n")
+    const fences = parseFences(md)
+    const ctx = {
+      key: "restate2-doc#exec_java", workdirKey: "restate2-doc",
+      chapter: "c", fences, position: 1, langs: ["java"],   // position = "SELF = 1;" 块
+    }
+    const session = fakeSession()
+    session.eval = function (source) {
+      this.evals.push(source)
+      const n = this.evals.length
+      if (n === 1) return Promise.resolve({ ok: true, kind: "none", stdout: "", text: "", error: "" })
+      if (n === 2) return Promise.resolve({ ok: true, kind: "none", stdout: "", text: "1", error: "", restate: true })
+      return Promise.resolve({ ok: true, kind: "none", stdout: "", text: "1", error: "" })
+    }
+    const manager = { acquire: async (k, f) => session }
+    const r = await sessionRun({ manager, ctx, create: () => session, source: "SELF = 1;", opts: {} })
+    assert.equal(r.ok, true, r.error)
+    assert.equal(session.evals.length, 2, "首次成功不应重试（副作用双跑防线）")
+    const r2 = await sessionRun({ manager, ctx: { ...ctx, position: 2 }, create: () => session, source: "SELF;", opts: {} })
+    assert.ok(session.evals.includes("int sv = 41;"), "签名作废后下一块前应重跑引导恢复状态")
+    assert.equal(r2.session.stale, 0)
+  })
+
   specimenTest("重放：从第一个可跑块连跑到当前块，setup 必跑，只有最后一块进 onChunk", async () => {
     const ctx = specimenCtx(SPECIMEN, chapterTitle, "code", { last: true })   // 重放到最后一个 java 块（步骤三）
     let session = null
