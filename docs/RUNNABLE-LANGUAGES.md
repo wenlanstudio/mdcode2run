@@ -21,6 +21,11 @@ code-exec:
     PORT: 3306
     USER: root
     DATABASE: "<库名>"
+  hive:
+    HOST: node0
+    PORT: 10000
+    DATABASE: dw_shop
+    USER: zhangsan
 ```
 
 键的完整清单见本帮助窗的「代码运行 · mdcode2run」（`FRONTMATTER.md`）。
@@ -34,7 +39,7 @@ code-exec:
 | shell | `bash` `sh` `shell` | Git Bash 或 WSL | 装其一；WSL 要配 `RUNTIME: wsl` |
 | powershell | `powershell` `pwsh` `ps1` | Windows PowerShell 5.1 | 系统自带 |
 | mysql | `sql` `mysql` | mysql2 常驻连接（无文档时回退 CLI） | 数据库可连；密码在引擎配置 |
-| hive | `hive` `hql` `hiveql` `sparksql` | beeline | HS2 可连 |
+| hive | `hive` `hql` `hiveql` `sparksql` | hive-driver 常驻会话（回退 beeline/SSH） | HS2 可连；密码在引擎配置 |
 | file | `file=<路径>` | **不执行语言**，点 ▶ 写盘 | 无 |
 
 **三条通则**：
@@ -154,15 +159,15 @@ SELECT 1 AS one, 'ok' AS status;
 
 ---
 
-## 六、Hive（query，走 beeline）
+## 六、Hive（Thrift 常驻会话，出行列）
 
-需要 HS2 可连、beeline 可用。若本机没装 beeline，此块点 ▶ 会报"找不到 beeline"——属正常，按你集群的 `code-exec.hive` 配好即可。
+有文档路径且未配 `hive.SSH_HOST` 时，一篇 md 开一个 HiveServer2 会话：`USE` / `SET` / 临时表跨块保留，`setup` / `expect` / 重放对 Hive 块同样生效。走 `hive-driver` 的 Thrift 直连，默认 binary TCP + `nosasl`；引擎配置可切 `TRANSPORT: http`（需 `HTTP_PATH`）与 `AUTH: plain|ldap`。密码只放引擎配置层。无文档路径或配了 `SSH_HOST` 时回退原有 beeline（本地或 SSH 远端）一次性执行。
 
 ```hive
 SELECT 1 AS one, 'ok' AS status;
 ```
 
-> 预期：结构化一行两列。`hive` `hql` `hiveql` `sparksql` 四个标记等价。
+> 预期：结构化一行两列。`hive` `hql` `hiveql` `sparksql` 四个标记等价。Kerberos 暂未启用（需原生 `kerberos` 模块且 `qop=auth`），会明确报错而非静默降级。
 
 ---
 

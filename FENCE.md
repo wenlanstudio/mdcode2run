@@ -196,7 +196,7 @@ hadoop jar wc.jar WordCount in out
 | shell    | `bash` `sh` `shell`              | exec / job / tunnel | 本机 Git Bash 或 WSL；tunnel 路由靠**块内提示符**，不是 lang |
 | powershell | `powershell` `pwsh` `ps1`      | exec      | 本机 Windows PowerShell / PowerShell 7；不接远端、不接 job |
 | mysql    | `sql` `mysql`                    | session/query | 常驻连接，→ rows                  |
-| hive     | `hive` `hql` `hiveql` `sparksql` | query     | 走 beeline                             |
+| hive     | `hive` `hql` `hiveql` `sparksql` | session/query | Thrift 常驻会话，回退 beeline      |
 | file     | 任意（标注 `file=` 决定）        | write     | 点 ▶ 只写自己这一个文件，不执行语言    |
 
 标签集可被引擎层 / 前言层配置覆盖：
