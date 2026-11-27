@@ -195,7 +195,7 @@ hadoop jar wc.jar WordCount in out
 | java     | `jshell` `java`                  | eval      | 常驻 JShell，标本用 `java` 标注        |
 | shell    | `bash` `sh` `shell`              | exec / job / tunnel | 本机 Git Bash 或 WSL；tunnel 路由靠**块内提示符**，不是 lang |
 | powershell | `powershell` `pwsh` `ps1`      | exec      | 本机 Windows PowerShell / PowerShell 7；不接远端、不接 job |
-| mysql    | `sql` `mysql`                    | query     | → rows                                 |
+| mysql    | `sql` `mysql`                    | session/query | 常驻连接，→ rows                  |
 | hive     | `hive` `hql` `hiveql` `sparksql` | query     | 走 beeline                             |
 | file     | 任意（标注 `file=` 决定）        | write     | 点 ▶ 只写自己这一个文件，不执行语言    |
 

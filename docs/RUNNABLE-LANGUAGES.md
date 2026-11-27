@@ -33,7 +33,7 @@ code-exec:
 | java | `java` `jshell` | JDK 17 | `code-exec.java.JAVA_HOME` |
 | shell | `bash` `sh` `shell` | Git Bash 或 WSL | 装其一；WSL 要配 `RUNTIME: wsl` |
 | powershell | `powershell` `pwsh` `ps1` | Windows PowerShell 5.1 | 系统自带 |
-| mysql | `sql` `mysql` | mysql 客户端 | 客户端在 PATH + 数据库可连 |
+| mysql | `sql` `mysql` | mysql2 常驻连接（无文档时回退 CLI） | 数据库可连；密码在引擎配置 |
 | hive | `hive` `hql` `hiveql` `sparksql` | beeline | HS2 可连 |
 | file | `file=<路径>` | **不执行语言**，点 ▶ 写盘 | 无 |
 
@@ -142,15 +142,15 @@ Write-Output $text
 
 ---
 
-## 五、MySQL（query，出行列）
+## 五、MySQL（常驻连接会话，出行列）
 
-需要本机 PATH 上有 `mysql` 客户端、且 `code-exec.mysql` 指向的数据库能连。结果以**行列**形式回来，不是纯文本。
+有文档路径时走常驻连接（一篇 md 一个会话）：`USE`、临时表、会话变量跨块保留，`setup` / `expect` / 重放对 SQL 块同样生效；无文档路径（CLI 直跑）回退一次性 `mysql` CLI。数据库需可连，密码只放引擎配置层（讲义 front-matter 无权携带）。
 
 ```sql
 SELECT 1 AS one, 'ok' AS status;
 ```
 
-> 预期：返回一行两列 `one=1 / status=ok`。连不上时错误卡片会显示客户端报错（主机 / 凭据在 front-matter，密码只放引擎配置层，讲义里写不了）。
+> 预期：返回一行两列 `one=1 / status=ok`。`LOAD DATA LOCAL INFILE` 由 `infileStreamFactory` 供流：相对路径先找文档工作目录，再找讲义目录；服务端需开启 `local_infile`。
 
 ---
 
