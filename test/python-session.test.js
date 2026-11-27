@@ -77,9 +77,13 @@ const TIMEOUT = 90000
     if (!probe.ok) { console.log("    （无 pandas，跳过）"); return }
     const r = await session.eval("import pandas as pd\npd.DataFrame({'词': ['a', 'b'], '次数': [3, 2]})", { timeout: TIMEOUT })
     assert.equal(r.ok, true, r.error)
+    // 表格出规格不画图（映视图原生 HTML 渲染，matplotlib 依赖解除）
     assert.equal(r.kind, "table", r.kind)
-    assert.equal(r.images.length, 1)
-    assert.equal(r.ncols, 3)   // 两列 + 行标签
+    assert.equal(r.images.length, 0, "表格不再出 PNG")
+    assert.equal(r.rows.columns.length, 3, "索引列 + 两数据列")
+    assert.equal(r.rows.columns[0], "", "索引列表头为空格")
+    assert.equal(r.rows.cells.length, 2)
+    assert.deepEqual(r.rows.cells[0], ["0", "a", "3"])
   })
 
   await evaluate("运行时错误：traceback 干净（无 harness 帧/临时目录绝对路径），会话仍可用", async () => {
