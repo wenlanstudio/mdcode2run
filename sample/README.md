@@ -45,6 +45,9 @@ node bin/mdcode2run.js replay sample/python-basic.specimen.md --at 139
 环境要求写在每份样本的 front-matter `code-exec:` 段（PYTHON_PATH / JAVA_HOME），
 按你的机器改路径即可。
 
+想一页看全所有支持的语言族（python/java/shell/powershell/mysql/hive/file）怎么开栏、
+前置怎么配，见 `../docs/RUNNABLE-LANGUAGES.md`——那是可点 ▶ 的参照文档，不是课程讲义。
+
 ## 标注速查（详见 FENCE.md）
 
 | 标注 | 语义 |
@@ -52,4 +55,4 @@ node bin/mdcode2run.js replay sample/python-basic.specimen.md --at 139
 | （无） | 可执行块：跑它，进过期链 |
 | `demo` | 只展示不跑（语法演示、终端转写） |
 | `setup` | 引导块：会话建立时自动先跑（幂等） |
-| `file=路径` | 物化：块内容写进章工作目录，供后续块读取 |
+| `file=路径` | 文件块：点 ▶ 把块内容写成文件（默认章工作目录，`../` 落文档同级）；不执行语言 |
