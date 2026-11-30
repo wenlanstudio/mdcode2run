@@ -217,6 +217,35 @@ const specimenCtx = (specimen, chapterTitle, which, { last = false } = {}) => {
     assert.equal(r2.session.stale, 0)
   })
 
+  t("restate 备注可由会话指定（mysql 断连 ≠ 用户代码终止）", async () => {
+    const md = [
+      "```sql setup", "CREATE TABLE t(a int);", "```",
+      "```sql", "SELECT * FROM t;", "```",
+    ].join("\n")
+    const fences = parseFences(md)
+    const ctx = {
+      key: "restate-note-doc#mysql", workdirKey: "restate-note-doc",
+      chapter: "c", fences, position: fences.length - 1, langs: ["sql"],
+    }
+    const session = fakeSession()
+    session.eval = function (source) {
+      this.evals.push(source)
+      const n = this.evals.length
+      if (n === 1) return Promise.resolve({ ok: true, kind: "none", stdout: "", text: "", error: "" })
+      if (n === 2) return Promise.resolve({
+        ok: false, kind: "none", stdout: "", text: "",
+        error: "Can't add new command when connection is in closed state",
+        restate: true, restateNote: "（MySQL 连接曾断开——已自动重连并重跑引导块恢复状态）",
+      })
+      return Promise.resolve({ ok: true, kind: "none", stdout: "", text: "", error: "" })
+    }
+    const manager = { acquire: async (k, f) => session }
+    const r = await sessionRun({ manager, ctx, create: () => session, source: "SELECT * FROM t;", opts: {} })
+    assert.equal(r.ok, true, r.error)
+    assert.ok(r.text.includes("MySQL 连接曾断开"), `应带会话指定的自愈备注：${r.text}`)
+    assert.ok(!r.text.includes("用户代码终止"), `不该误用 java 文案：${r.text}`)
+  })
+
   specimenTest("重放：从第一个可跑块连跑到当前块，setup 必跑，只有最后一块进 onChunk", async () => {
     const ctx = specimenCtx(SPECIMEN, chapterTitle, "code", { last: true })   // 重放到最后一个 java 块（步骤三）
     let session = null
