@@ -34,7 +34,7 @@ mdcode2run 怎么对待一个代码块，**全部由围栏开启行的 info-stri
 | `code`   | 普通可执行块，文档会话内跑         | ✓        | ✓      | —    | ✓      |
 | `setup`  | 引导块，会话建立时自动先跑，须幂等 | —        | ✓      | —    | ✓      |
 | `demo`   | 示意块，伪代码 / 终端转写          | —        | ✗      | —    | ✗      |
-| `file`   | 文件块，▶ = 只把自己写盘（自执行） | —        | ✓      | ✓    | —      |
+| `file`   | 文件块，▶ = 只把自己写盘（本地或远程，自执行） | —        | ✓      | ✓    | —      |
 | `todo`   | TODO 占位块，▶ = 从学生工程回填（仅 mr project 档，见 §3） | — | ✗ | — | ✗ |
 | `invalid`| 标注冲突，仅作展示，不参与任何流程 | —        | ✗      | ✗    | ✗      |
 
@@ -45,7 +45,7 @@ mdcode2run 怎么对待一个代码块，**全部由围栏开启行的 info-stri
 >
 > `expect=` 不是角色——是挂在 `code`/`setup` 上的核对修饰（§4），冲突裁决见 §6。
 
-唯一可执行角色集在 `index.js::RUNNABLE_ROLES = new Set(["code", "setup"])`——改这里
+唯一可执行角色集在 `index.js::RUNNABLE_ROLES = new Set(["code", "setup", "file"])`——改这里
 等于改执行资格，别在别处另判。
 
 ## 3. 旗标
@@ -139,6 +139,30 @@ date,amount
   学生改动会被下一次点 ▶ 覆盖，别在上面做持久作答。
 - 语言标记随意（`csv` / `text` 都行）——`file=` 一旦出现，块角色就是 `file`，不看语言；
   未注册语言（text/xml/csv）同样有 ▶，因为执行的是写盘而不是解释该语言。
+
+#### `file=user@host:/abs/path` —— 远程物化
+
+````
+```python file=root@node0:/opt/dw/shop/02-datax-sync/gen_sync_jobs.py
+#!/usr/bin/env python
+...
+```
+````
+
+- 值形如 `user@host:/abs/path`（SCP 风格，与 `scp` 的目标写法一致）时，块角色仍是 `file`，
+  但落点改为**远程节点的绝对路径**（本地相对路径规则不适用）。块头直接声明"以哪个用户在哪个主机写这个文件"。
+- 兼容旧写法 `@host:/abs/path` 与 `@user@host:/abs/path`，但不推荐（双@易误读）。
+- 用户名解析优先级：块标注 `user@host` → 引擎配置 `shell.USER` → front-matter `user`
+  → 第一个凭据键。主机同理：`user@host` → `shell.HOST` → front-matter `host`。
+  密码只从 front-matter 凭据 / `shell.PASSWORD` 取，不写进块标注。
+- 认证复用 `runners/ssh-conn.js::connectRemote`：**agent / 私钥免密优先**，密码回退；
+  与远端 shell、hive-ssh 同一套语义。学生本地不需要 Python、不需要 `scp`、不需要 `remote_run.py`。
+- 写入是 **SFTP 临时文件 + rename**：先写 `<path>.mdcode2run-<pid>-<ts>.tmp`，
+  再原子替换目标，中断不会留下半截文件；写完核对字节数并回传 sha256。
+- 可选 `shell.REMOTE_ALLOW_PATHS`（逗号/分号分隔或数组）限制允许写入的远程路径前缀；
+  不配则不限。路径含空格用引号把整个 `file=` 值包住。
+- 结果契约不变：`result.text = 已物化 user@host:/path`，失败走 `ok:false + error`。
+  `parse().blocks[]` 会带 `fileScope:"remote"` 与 `remote:{user,host,path}`，宿主可据此渲染块头。
 
 ### `expect=<串>` —— 断言（执行后核对）
 

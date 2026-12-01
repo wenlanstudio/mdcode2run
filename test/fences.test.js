@@ -65,6 +65,34 @@ t("file=../ → 文档同级相对路径，不再算逃逸", () => {
   assert.equal(meta.problems.length, 0, JSON.stringify(meta.problems))
   assert.equal(parseFenceInfo("java file=src/Main.java").meta.fileScope, "chapter")
 })
+t("file=@host:/abs → role file, remote scope", () => {
+  const { meta } = parseFenceInfo("python file=@node0:/opt/dw/gen_sync_jobs.py")
+  assert.equal(meta.role, "file")
+  assert.equal(meta.file, "/opt/dw/gen_sync_jobs.py")
+  assert.equal(meta.fileScope, "remote")
+  assert.deepEqual(meta.remote, { user: "", host: "node0", path: "/opt/dw/gen_sync_jobs.py" })
+  assert.deepEqual(meta.problems, [])
+})
+t("file=user@host:/abs → SCP 风格，用户来自块标注", () => {
+  const { meta } = parseFenceInfo("python file=root@node0:/tmp/a.py")
+  assert.equal(meta.fileScope, "remote")
+  assert.equal(meta.remote.user, "root")
+  assert.equal(meta.remote.host, "node0")
+  assert.equal(meta.remote.path, "/tmp/a.py")
+  assert.deepEqual(meta.problems, [])
+})
+t("file=@user@host:/abs → 旧双@仍兼容", () => {
+  const { meta } = parseFenceInfo("python file=@root@node0:/tmp/a.py")
+  assert.equal(meta.fileScope, "remote")
+  assert.equal(meta.remote.user, "root")
+  assert.equal(meta.remote.host, "node0")
+  assert.equal(meta.remote.path, "/tmp/a.py")
+  assert.deepEqual(meta.problems, [])
+})
+t("file=@host:relative → problem（远端须绝对路径）", () => {
+  const { meta } = parseFenceInfo("python file=@node0:opt/a.py")
+  assert.ok(meta.problems.length > 0, JSON.stringify(meta.problems))
+})
 t("file= 多级/中途 .. 逃逸 → problem", () => {
   for (const info of ["text file=../../secrets.txt", "text file=../code/../x.txt", "text file=../", "text file=..\\..\\x.txt"]) {
     assert.ok(parseFenceInfo(info).meta.problems.length > 0, info)
