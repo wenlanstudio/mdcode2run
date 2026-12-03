@@ -81,6 +81,7 @@ info-string 的权威规则见 [`FENCE.md`](./FENCE.md)（语法、冲突矩阵�
 | `file=<相对路径\|user@host:/abs/path>` | 文件块 | 点 ▶ 自执行写盘：默认写文档工作目录；`file=../<路径>` 写文档同级目录；`file=root@node0:/opt/a.py` 经 SFTP 原子写到远程节点（块头声明执行用户，免密优先）。不建会话、不跑代码 |
 | `job` | 作业模式 | 异步启动 + 日志流 + 树杀终止；与 demo/setup/file 互斥 |
 | `expect=<串>` | 断言块 | 执行后核对：输出面（stdout 与 text 合并）包含；`@路径` 文件存在非空；`@路径:串` 文件内容包含。与 demo/file/job 互斥 |
+| `timeout=<秒>` | 超时旋钮 | 块级**静默**超时：超过 N 秒无输出才终止（输出活动即续期，长任务不误杀）；非法值记 problem。与 demo/file/job 不冲突（不被消费） |
 | `todo class=…` | TODO 占位块 | **仅 mr project 档**：独立角色，▶ = 从学生工程回填（不执行）；`file=` 定位 / `method=` 方法级抽取，见 `FENCE.md §3` |
 
 （`session=`/`dialect=`/`workdir=` 已按 DESIGN §12 删除——六门课零需求。
@@ -205,11 +206,15 @@ TODO.md                路线图与已知问题
 
 - CLI 的会话**不跨进程**：每条命令是新进程、新会话（文档工作目录在 tmp 稳定复用，
   file= 物化产物仍在）。跨块状态链路请用 `--replay`（一个进程内 setup → … → 目标块）。
-- jshell 首次建会话（大 classpath）有秒级预热；`--timeout` 管的是单请求上限（超时会话
-  作废、下次重建）。
+- jshell 首次建会话（大 classpath）有秒级预热；`--timeout` 管的是单请求**静默**上限
+  （超时会话作废、下次重建；有输出就续期，块级可用 `timeout=<秒>` 标注放宽）。
 - 本机 `bash` 块默认走 Git Bash；`shell.RUNTIME: wsl` 切到 WSL（`wsl.exe [-d 发行版] --
   bash -c`），`auto` 在 Git Bash 缺失时才回退 WSL。WindowsApps 里的 `bash.exe` 是 WSL
   存根，引擎不会自动选中；要 WSL 就显式配 `RUNTIME: wsl`。`job` 块同源。
+- 输出**默认不截断**（终端工具如实打印；2026-12-01 改）：shell 一次性、shell 会话、
+  powershell 族全量回收 stdout/stderr，断言块对长输出（如 9 张表的 DataX 日志）不再
+  因 2 万字符上限截尾而误判。超大输出会撑大结果卡片——宿主如需收窄，配
+  `shell.MAX_OUTPUT_CHARS` / `powershell.MAX_OUTPUT_CHARS`（字符数）。
 - mysql / hive 密码只放引擎层配置；前言层无权携带（讲义分享/进 git 的前提）。
 - Hive 走 beeline：本地模式 `hive.CLIENT` 需指向可直接执行的 wrapper（beeline 由 Hive
   发行版提供，Hadoop 发行版不含；Windows 上 `beeline.cmd` 不能直接 spawn，要包一层可执行

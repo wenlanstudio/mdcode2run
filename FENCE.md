@@ -17,7 +17,7 @@ mdcode2run 怎么对待一个代码块，**全部由围栏开启行的 info-stri
 - **`lang` 在最前**：小写化后用于路由语言模块；空则视为不支持。
 - `lang` 之后是空格 / 制表符分隔的 token，分两类：
   - **旗标**（裸词）：`demo` / `setup` / `job`
-  - **键值**：`file=` / `expect=`（断言，§4）
+  - **键值**：`file=` / `expect=`（断言，§4）/ `timeout=<秒>`（块级静默超时，§4）
 - 值可单双引号包住（路径含空格时必须加引号）：`file="my data.csv"`。
 - **未知 token 一律忽略**；但未知的 `key=value` 记入 `problems`（多半是拼错标注）。
 - 值大小写**原样保留**；键名与旗标小写化后识别。
@@ -195,6 +195,25 @@ hadoop jar wc.jar WordCount in out
 - 状态：**已接线（2026-11-12）**——解析 `fences.js`、核对 `lib/expect.js::checkExpect`、
   落点三处（setup 循环 / replay 循环 / 门面单块 chokepoint）。
 
+### `timeout=<秒>` —— 块级静默超时
+
+````
+```bash timeout=300
+hadoop jar wc.jar WordCount input.txt output/
+```
+````
+
+- **语义是「无输出上限」，不是总预算**：会话族每收到输出就重置看门狗——持续产出的
+  长任务（编译、日志流）不被误杀；真正挂死的请求（`read` 等 stdin、死锁）照样被收走。
+  一次性族（`SESSION=false` 逃生口）是进程总上限。
+- 超时即销毁：请求窗口收掉、子会话终止，下次 ▶ 重建（cd/env 归零）。
+- 值须为**正整数秒**；非法（空 / 非数字 / 0）记 `problems`，块不执行。
+- 不参与角色裁决：`code`/`setup` 上生效；`demo`/`file=`/`job` 上写了只是不被消费
+  （不降级）——job 本就不设超时。
+- 优先级：块级 `timeout=` > 配置（`TIMEOUT`/`LOCAL_TIMEOUT`/`REMOTE_TIMEOUT`）> 默认 60s。
+- 状态：**已接线（2026-11-30）**——解析 `fences.js`、会话编排 `session-run.js`
+  （setup / 重放链 / 当前块逐块生效）、一次性执行 `runners/shell.js`。
+
 ### ~~`session=<名>`~~ / ~~`dialect=<名>`~~ / ~~`workdir=<路径>`~~ —— 已移除
 
 三个键值标注**已按 DESIGN §12 删除**（v0.1 曾解析存档但从未接线，六门课验证零需求）。
@@ -265,6 +284,8 @@ code-exec:
 | `expect=` + `demo`/`file=`/`job` | `invalid`     | `expect 与 demo/file/job 互斥`    |
 | `expect=` + `setup`           | 角色照常         | 校验引导块本身（失败中止会话建立） |
 | `expect=` 值非法（空值 / `@` 路径绝对或含 `..`） | `invalid` | `expect= 须为 <串> 或 @<相对路径>` |
+| `timeout=` + 任意 | 角色照常 | 运行参数，不参与角色裁决 |
+| `timeout=` 值非法（空 / 非数字 / 0） | 角色照常 | `timeout= 须为正整数秒：<值>`（problems 非空 → 块不执行） |
 | 未知 `key=`                   | 角色照常         | `未知标注 key=`                    |
 | 重复同 `key=`                 | 用第一个         | `重复标注 key=`                    |
 | `file=` 值非法                | `invalid`        | `file= 须为文档工作目录内相对路径，或文档同级相对路径 ../<路径>` |
@@ -337,6 +358,11 @@ hello hadoop
 
 ```bash
 hadoop jar wc.jar WordCount input.txt output/
+```
+
+```bash timeout=300
+# 这块可能要跑几分钟：静默超时放宽到 300s（有输出就续期，不受 60s 默认限制）
+hadoop jar wc.jar WordCount input.txt output-big/
 ```
 
 ```sql

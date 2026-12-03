@@ -96,6 +96,7 @@ doc front-matter preset: hadoop-mr
 形式：    (无)=run | demo
 关系：    setup | file=path | job
 核对：    expect=<串> | expect=@<路径> | expect=@<路径>:<串>（§5.1）
+运行：    timeout=<秒>（块级静默超时，§5.2）
 覆盖：    override:key=val（罕见，复用 §4 的覆盖语义）
 内部参数： （v1 空——见 §12）
 ```
@@ -110,6 +111,7 @@ doc front-matter preset: hadoop-mr
 | `file=path` | file | 自执行块：点 ▶ 只写自己到文档工作目录；`file=../path` 写文档同级目录（course/doc → course/code）。不建会话、不进重放 |
 | `job`（叠 run） | run + job 模式 | 异步：句柄 + 日志流 + 可终止 |
 | `expect=` | role 不变 | 执行后核对（仅 code/setup 可挂） |
+| `timeout=` | role 不变 | 块级静默超时（秒），§5.2 |
 | `override:` | role 不变 | 仅覆盖环境参数 |
 
 **冲突矩阵**（marker 组合的裁决）：
@@ -121,6 +123,7 @@ doc front-matter preset: hadoop-mr
 | `job` + `demo`/`setup`/`file` | invalid | job 是 run 的模式修饰 |
 | `expect=` + `demo`/`file=`/`job` | invalid | 不执行或异步的块没有可同步核对的对象 |
 | `expect=` + `setup` | role 不变（仍 setup） | 校验引导块本身 |
+| `timeout=` + 任意 | role 不变 | 运行参数，不参与角色裁决；值非法记 problem（须正整数秒） |
 | `override:` + 任意 | role 不变 | 仅调参 |
 
 `invalid` 是错误态，不进用户词汇；problems 非空的块仅展示，不执行/不物化/不进重放——拼错标注宁可静默降级，不让讲义在讲台上炸。
@@ -157,6 +160,15 @@ expect=@<相对路径>:<串>       文件存在且内容（UTF-8）包含 <串>
 - 失败 → `ok:false` + `expected/actual` 进结果契约（§9），宿主渲染 ✓/✗；Replay Trace 首败即停语义不变。
 - MR 文本产物也可走 cat 回读：`hdfs dfs -cat` 块挂 `expect=<串>`，断言落在学生可见的块上，且该块在过期链上（产物变即 stale）。`@path` 留给二进制产物与不想多写一块的场景。
 - 判分场景的重型断言（counter / golden 文件比对）归 MR 执行器的 `JobSpec.asserts`（`docs/MR-EXECUTOR.md`）；`expect=` 只做讲义内轻量核对，两者不重叠。
+
+## 5.2 块级超时（timeout=，2026-11-30 新增）
+
+执行块的静默超时上限（秒），不改变 role：
+
+- **语义是「无输出上限」，不是总预算**：会话族（bash/powershell 常驻会话）每收到输出就重置看门狗——持续产出的长任务（编译、日志流）不被误杀；真正挂死的请求（`read` 等 stdin、死锁、无输出卡死）照样被收走。一次性族（exec 路径）则是进程总上限（进程级没有"活动"信号可比会话流更可靠）。
+- **超时即销毁会话**：请求窗口收掉、子会话终止，下次 ▶ 重建（cd/env 归零）——与既有超时语义同口径。
+- 落点：解析 `fences.js`（值须正整数秒，非法记 problem → 块不执行）、会话编排 `session-run.js`（setup / 重放链 / 当前块逐块取 `meta.timeout`）、一次性执行 `languages/shell.js → runners/shell.js`（收窄 LOCAL/REMOTE_TIMEOUT）。优先级：块级 `timeout=` > 配置（`TIMEOUT`/`LOCAL_TIMEOUT`/`REMOTE_TIMEOUT`）> 默认 60s。
+- 与 `demo`/`file=`/`job` 不冲突：这三类块不进执行流，`timeout=` 写了只是不被消费（不降级）——job 的长任务语义本就不设超时。
 
 ## 6. 执行模型
 
@@ -338,6 +350,7 @@ tech 是 4 个 schema，course 是 6 个薄装订，engine 一份秘密。集群
 | stale 传播 | 有（文件依赖 + 会话内顺序） | **已实现 v1（2026-11-04）**：顺序边（内容指纹，跨章全文档）+ 文件边（文档工作目录快照，源码提到即消费，保守多报） |
 | trace sidecar | 有 | **已实现（2026-11-04，`trace.js` + 门面 tracePath/traceOf/traceLoad/replayTrace）**；引擎级接线（自动加载/追加/重演循环）暂由真机冒烟覆盖，CI 自动化待补 |
 | `expect=` 断言 | 有（§5.1） | **已实现（2026-11-12，`lib/expect.js` + 解析/会话/门面三处落点）**；query rows 比对 v1 不做（判分层） |
+| `timeout=` 块级超时 | 有（§5.2） | **已实现（2026-11-30，静默看门狗 + 解析/会话/一次性三处落点）** |
 | marker `call=`/`name=` | 不做（已论证） | 无（一致） |
 | sessions.js 并发/回收缺陷 | 须修 | **已修（2026-11-03）** |
 

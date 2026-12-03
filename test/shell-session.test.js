@@ -66,11 +66,33 @@ const main = async () => {
     const r = await s.eval(`sleep 5`, { timeout: 700 })
     assert.strictEqual(r.ok, false)
     assert.match(r.error, /超时/, r.error)
+    assert.match(r.error, /无输出/, `静默看门狗语义应写明「无输出」：${r.error}`)
     assert.match(r.error, /重建/, r.error)
     const r2 = await s.eval(`echo rebuilt-after-timeout`, {})
     assert.strictEqual(r2.ok, true, `超时后门面应重建子会话：${r2.error}`)
     assert.ok(r2.stdout.includes("rebuilt-after-timeout"), r2.stdout)
     s.destroy("test")
+  })
+
+  test("静默看门狗：持续输出的长任务不误杀（总时长超过 timeout 窗口）", async () => {
+    const s = createShellSession({ config: {}, frontMatter: {}, docDir: "", workdir: require("os").tmpdir() })
+    try {
+      // 总耗时 ~1.8s > 0.9s 窗口，但每 0.3s 有输出续期——不该被收走
+      const r = await s.eval(`for i in 1 2 3 4 5 6; do echo tick-$i; sleep 0.3; done`, { timeout: 900 })
+      assert.strictEqual(r.ok, true, `持续输出不应被判超时：${r.error}`)
+      assert.ok(r.stdout.includes("tick-6"), `全部输出应完整回收：${r.stdout}`)
+    } finally { s.destroy("test") }
+  })
+
+  test("默认不截断：超过旧 2 万字符上限的输出全量回收", async () => {
+    const s = createShellSession({ config: {}, frontMatter: {}, docDir: "", workdir: require("os").tmpdir() })
+    try {
+      // 500 行 × ~55 字符 ≈ 27KB，超过旧默认上限（20000），末尾必须完整
+      const r = await s.eval(`for i in $(seq 1 500); do echo "line-$i-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; done`, {})
+      assert.strictEqual(r.ok, true, r.error)
+      assert.ok(!r.stdout.includes("已截断"), "默认不应出现截断标记")
+      assert.ok(r.stdout.includes("line-500-"), `末尾行应完整回收：${r.stdout.slice(-200)}`)
+    } finally { s.destroy("test") }
   })
 
   test("空块（纯提示符行）→ 契约失败不挂起", async () => {

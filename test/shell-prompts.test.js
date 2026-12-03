@@ -31,6 +31,16 @@ t("行首裸 $ 也是提示符", () => {
   assert.equal(prepareScript("$ ls -l"), "ls -l")
 })
 
+t("续行提示符 > 剥掉（终端转写的多行 for/if）", () => {
+  const src = "[zhangsan@node0 ~]$ for t in a b; do\n>   echo $t\n> done"
+  assert.equal(prepareScript(src), "for t in a b; do\n  echo $t\ndone")
+})
+
+t(">> 追加与 >file 无空格重定向不误剥", () => {
+  assert.equal(prepareScript(">> /tmp/log"), ">> /tmp/log")
+  assert.equal(prepareScript(">out.txt"), ">out.txt")
+})
+
 t("parsePromptTarget：user@host 拿去路由远端；(base) 前缀不妨事", () => {
   assert.deepEqual(parsePromptTarget("[zhangsan@node0 ~]$ hdfs"), { user: "zhangsan", host: "node0" })
   assert.equal(parsePromptTarget("(base) [zhangsan@node0 ~]$ jps").host, "node0")

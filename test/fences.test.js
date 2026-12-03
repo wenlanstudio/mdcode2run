@@ -6,7 +6,7 @@
 const assert = require("assert")
 const fs = require("fs")
 const path = require("path")
-const { parseFences, parseFenceInfo, parseChapters, parseCodeExecFrontMatter, sourceFences, fullFenceCode } = require("../lib/fences")
+const { parseFences, parseFenceInfo, parseChapters, parseCodeExecFrontMatter, sourceFences, fullFenceCode, metaTimeoutMs } = require("../lib/fences")
 
 let passed = 0
 const failures = []
@@ -20,6 +20,38 @@ t("无标注 → role code", () => {
   assert.equal(lang, "java")
   assert.equal(meta.role, "code")
   assert.deepEqual(meta.problems, [])
+})
+
+// ---------- timeout= 块级超时 ----------
+t("timeout= → meta.timeout 秒数，role 不变、problems 空", () => {
+  const { meta } = parseFenceInfo("bash timeout=300")
+  assert.equal(meta.role, "code")
+  assert.equal(meta.timeout, 300)
+  assert.deepEqual(meta.problems, [])
+  const setup = parseFenceInfo("bash setup timeout=120")
+  assert.equal(setup.meta.role, "setup")
+  assert.equal(setup.meta.timeout, 120)
+  assert.deepEqual(setup.meta.problems, [])
+})
+t("timeout= 非法值（空/非数字/0/负数）→ problem，块不执行", () => {
+  for (const info of ["bash timeout=", "bash timeout=abc", "bash timeout=0", "bash timeout=-5", 'bash timeout="3 0"']) {
+    const { meta } = parseFenceInfo(info)
+    assert.ok(meta.problems.some(p => p.includes("timeout= 须为正整数秒")), `${info}: ${JSON.stringify(meta.problems)}`)
+    assert.equal(meta.timeout, undefined, info)
+  }
+})
+t("timeout= 与 demo/file/job 不冲突（不被消费而已），与 setup 兼容", () => {
+  assert.deepEqual(parseFenceInfo("bash demo timeout=60").meta.problems, [])
+  assert.deepEqual(parseFenceInfo("bash job timeout=60").meta.problems, [])
+  assert.equal(parseFenceInfo("text file=a.txt timeout=60").meta.role, "file")
+  assert.equal(parseFenceInfo("text file=a.txt timeout=60").meta.timeout, 60)
+})
+t("metaTimeoutMs：秒→毫秒；缺席/非法回退 fallback", () => {
+  assert.equal(metaTimeoutMs({ timeout: 300 }, 60000), 300000)
+  assert.equal(metaTimeoutMs({}, 60000), 60000)
+  assert.equal(metaTimeoutMs(undefined, 60000), 60000)
+  assert.equal(metaTimeoutMs({ timeout: 0 }, 60000), 60000)
+  assert.equal(metaTimeoutMs({}, undefined), null)
 })
 t("demo 旗标", () => {
   assert.equal(parseFenceInfo("shell demo").meta.role, "demo")
