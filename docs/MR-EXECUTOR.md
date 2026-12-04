@@ -1,7 +1,7 @@
 # 通用 MapReduce 执行器架构（四档提交粒度）
 
 > 状态：**设计草案**（2026-11-12）。本轮只产出设计，未改任何产品代码。
-> 关联：`sample/mrjob/README.md`（L1 原型）、`./FRONTMATTER.md`（front-matter 与配置优先级）、
+> 关联：`wenlan/samples/mrjob/README.md`（L1 标本）、`./FRONTMATTER.md`（front-matter 与配置优先级）、
 > `../FENCE.md`（通用块级 `expect=` 断言）、
 > `../../wenshu-server/docs/TEACHING-SPEC.md`（断言词汇与判分姿态）、
 > `../../wenlan/docs/design/course-workspace-design.md`（`code/` 章工作目录与本地判）。

@@ -183,11 +183,8 @@ lib/                   引擎实现（bin 与测试之外的全部源码都在�
 bin/mdcode2run.js      CLI（list / run / replay，--json 走契约）
 test/                   测试套件（run-all.js 自动纳管）；测试标本在 test/fixtures/；真实 JDK / anaconda / mysql / Hive
                        按 MDX_* 门控，缺环境时对应段自动跳过
-sample/                可运行讲义样本（给老师参照）：python / java 基础各一份，
-                       真跑验证过，复制改内容即成第一份讲义；见 sample/README.md
-sample/mrjob/          MR 执行器标本（「一文档一 MapReduce 作业」体裁）：wordcount 标本 +
-                       薄壳 CLI（引擎已收进 lib/mr/，npm run test:mrjob 作行为回归，
-                       不在 run-all 批里）
+                       （可运行讲义样本已迁至 wenlan 仓 `samples/`：python / java 基础各一份
+                       + MR 执行器标本；引擎行为回归见 test/mr-*.test.js，run-all 自动纳管）
 TODO.md                路线图与已知问题
 ```
 

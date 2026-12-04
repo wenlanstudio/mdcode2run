@@ -15,8 +15,7 @@
   ],
   "scripts": {
     "test": "node test/run-all.js",
-    "test:quick": "node test/run-all.js --quick",
-    "test:mrjob": "node sample/mrjob/test.js"
+    "test:quick": "node test/run-all.js --quick"
   },
   "engines": {
     "node": ">=16.6"

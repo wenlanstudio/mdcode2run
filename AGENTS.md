@@ -74,11 +74,8 @@ mdcode2run 是 Markdown 代码执行引擎：**块角色标注 + 章会话 + fil
                          shell / powershell / query / hive(beeline) / job
   bin/mdcode2run.js      CLI：list / run / replay（--json 走结果契约）
   test/                  测试套件（run-all.js 自动纳管新文件）+ fixtures/ 测试标本
-  sample/                可运行讲义样本（老师参照用）：python/java 基础，
-                         真跑验证过；specimen 命名沿用
-  sample/mrjob/           MR 执行器标本 + 薄壳 CLI：wordcount 标本（引擎已收进
-                         lib/mr/，docs/MR-EXECUTOR.md；test.js = M1 行为回归，
-                         npm run test:mrjob，不在 run-all 批里）
+                         （可运行讲义样本已迁至 wenlan 仓 `samples/`；引擎行为回归见
+                         test/mr-*.test.js，run-all 自动纳管）
 ```
 
 ## Development Workflow
@@ -110,13 +107,13 @@ engine.dispose()                         // 宿主关文档时回收全部常驻
 ```bash
 npm test          # 全量：真实 JDK / anaconda / mysql / Hive 按 MDX_* 门控，缺环境自动跳过
 npm run test:quick    # 跳过 java-session / python-session 两套（CI 就跑这个）
-npm run test:mrjob    # sample/mrjob 原型，独立于主引擎
 node test/fences.test.js   # 单套直接跑（每套都是独立进程、零依赖）
 ```
 
 门控环境变量：`MDX_HIVE_HOST/USER/PASSWORD`、`MDX_MYSQL_HOST/USER/PASSWORD` 等；
 对应段在环境缺失时**打印跳过说明并计入通过**，不是失败。测试标本在 `test/fixtures/`
-随仓库分发（教学样本另见 `sample/`，二者分开：fixtures 面向 CI 走查，sample 面向老师参照）；
+随仓库分发（面向老师参照的可运行讲义样本在 wenlan 仓 `samples/`，二者分开：
+fixtures 面向 CI 走查）；
 「环境可跳过 + 标本入库」是 CI（ubuntu + windows）全绿的前提。
 
 **测试壳铁律**：每套测试自己实现 `t(name, fn)` 微壳。**异步用例必须被 await 到
