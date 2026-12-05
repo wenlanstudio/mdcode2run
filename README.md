@@ -1,5 +1,7 @@
 # MDCODE2RUN
 
+> **⚠️ 本仓已冻结（2026-12-04）**：mdcode2run 已以 git-subtree 并入 [wenlan](https://github.com/wenlanstudio/wenlan) monorepo（`packages/mdcode2run`，历史完整保留）。**此处不再开发**——问题与提交请到 wenlan 仓。
+
 Markdown 代码执行引擎：**块角色标注 + 文档会话（一篇 md = 一个 notebook）+ file= 本地/远程物化 + 过期链 + 重放 + 作业 + 断言**。
 无头核心——**引擎不知道 DOM 的存在**，结果只经结果契约 + 事件流交付，
 
